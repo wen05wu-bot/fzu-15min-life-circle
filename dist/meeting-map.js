@@ -36,6 +36,16 @@ window.MeetMap = function (canvas, overlay, onPick) {
       c.getContext("2d").scale(res, res);
     }
   }
+  // 桌面底图延伸到面板下方，计算路线视口时只使用面板之间的空白区域。
+  const safe = document.getElementById("meSafe");
+  function viewport() {
+    return {
+      x: safe.offsetLeft + safe.offsetWidth / 2,
+      y: safe.offsetTop + safe.offsetHeight / 2,
+      width: safe.offsetWidth,
+      height: safe.offsetHeight,
+    };
+  }
   function fit(exporting = false) {
     if (!r || !canvas.clientWidth) return;
     if (exporting !== true) size();
@@ -47,14 +57,17 @@ window.MeetMap = function (canvas, overlay, onPick) {
       ys = pts.map((n) => n.y);
     cx = (Math.max(...xs) + Math.min(...xs)) / 2;
     cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+    const area = exporting === true ? { x: w / 2, y: h / 2, width: w - 88, height: h - 124 } : viewport();
     k = Math.max(
-      0.14,
+      0.01,
       Math.min(
-        (w - 88) / Math.max(65, Math.max(...xs) - Math.min(...xs)),
-        (h - 124) / Math.max(65, Math.max(...ys) - Math.min(...ys)),
+        area.width / Math.max(65, Math.max(...xs) - Math.min(...xs)),
+        area.height / Math.max(65, Math.max(...ys) - Math.min(...ys)),
         6,
       ),
     );
+    cx += (w / 2 - area.x) / k;
+    cy += (h / 2 - area.y) / k;
     draw();
   }
   function stroke(points, color, width, dash = []) {
@@ -87,9 +100,10 @@ window.MeetMap = function (canvas, overlay, onPick) {
     const theme = getComputedStyle(canvas);
     badges = colors.map((_, i) => theme.getPropertyValue("--member-" + i).trim());
     badgeInk = theme.getPropertyValue("--member-ink").trim();
-    const dark = document.documentElement.dataset.theme === "dark";
-    const bg = dark ? "#20353d" : "#f4f7f5",
-      ink = dark ? "#ddebec" : "#425f67";
+
+    const token = (name) => theme.getPropertyValue("--" + name).trim();
+    const bg = token("paper"),
+      ink = token("ink");
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.fillStyle = bg;
@@ -108,11 +122,11 @@ window.MeetMap = function (canvas, overlay, onPick) {
     }
     polygons(
       M.data.surroundings.polygons.map((p) => p.points),
-      dark ? "#293e48" : "#e4ebe9",
+      token("map-area"),
       bg,
     );
     ctx.setLineDash([6, 4]);
-    polygons(M.data.boundary, dark ? "#284751" : "#e1eff0", dark ? "#729298" : "#80a7ae");
+    polygons(M.data.boundary, token("map-area"), token("map-boundary"));
     ctx.setLineDash([]);
     const base = new Path2D(),
       levels = Array.from({ length: r.team.length }, () => new Path2D());
@@ -135,10 +149,10 @@ window.MeetMap = function (canvas, overlay, onPick) {
         B.intervals(e, r.team, phase, (a, b, n) => segment(a, b, n - 1));
       }
     }
-    ctx.strokeStyle = dark ? "#42636e" : "#bfd2d6";
+    ctx.strokeStyle = token("map-road");
     ctx.lineWidth = 3.2;
     ctx.stroke(base);
-    ctx.strokeStyle = dark ? "#304f5b" : "#fdfefe";
+    ctx.strokeStyle = bg;
     ctx.lineWidth = 1.7;
     ctx.stroke(base);
     levels.forEach((path, i) => {
@@ -261,9 +275,9 @@ window.MeetMap = function (canvas, overlay, onPick) {
       );
     });
   }
-  function zoom(factor, x = w / 2, y = h / 2) {
+  function zoom(factor, x = viewport().x, y = viewport().y) {
     const old = k;
-    k = Math.min(42, Math.max(0.12, k * factor));
+    k = Math.min(42, Math.max(0.01, k * factor));
     cx += (x - w / 2) * (1 / old - 1 / k);
     cy += (y - h / 2) * (1 / old - 1 / k);
     schedule();
@@ -319,7 +333,9 @@ window.MeetMap = function (canvas, overlay, onPick) {
     }
     if (hit) onPick(hit.id);
   };
-  new ResizeObserver(fit).observe(canvas);
+  const observer = new ResizeObserver(() => fit());
+  observer.observe(canvas);
+  observer.observe(safe);
   window.addEventListener("campus-theme", schedule);
   function snapshot() {
     // 按导出尺寸重新计算视口，避免拉伸手机竖屏地图。

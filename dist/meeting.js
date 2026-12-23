@@ -23,11 +23,23 @@
     elapsed = 0,
     expanded = 0,
     ready = false;
+  const purposeIcons = {
+    meal: "food",
+    sports: "sports",
+    commerce: "commerce",
+    culture: "culture",
+    gate: "pin",
+  };
+  function purposeIcon(key) {
+    if (key === "drink")
+      return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 8h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 9h1a3 3 0 0 1 0 6h-1M8 3v3m5-3v3"/></svg>';
+    return uiIcon(purposeIcons[key], 16);
+  }
   const buttons = (obj, attr) =>
     Object.entries(obj)
       .map(
         ([v, t]) =>
-          `<button data-${attr}="${v}" title="${{ personal: "个人生活圈", count: "可达人数", route: "多人路线" }[v] || t}">${t}</button>`,
+          `<button data-${attr}="${v}" title="${{ personal: "个人生活圈", count: "可达人数", route: "多人路线" }[v] || t}">${attr === "purpose" ? purposeIcon(v) : ""}${t}</button>`,
       )
       .join("");
   const options = (obj, v) =>
@@ -37,10 +49,16 @@
   root.className = "meet-ui";
   root.tabIndex = -1;
   root.innerHTML = `
-<section class="m-settings m-box">
- <div class="m-line"><span class="m-kicker">FZU MEET</span><button class="m-link" id="meReset">重置</button></div>
- <h1>一起去哪儿？</h1>
- <div class="m-line"><h3>出行成员 <small id="meCount"></small></h3><button id="meAdd" class="m-link">＋ 添加成员</button></div>
+<div class="m-heading">
+ <h1>多人会合</h1>
+ <div class="m-actions">
+  <label>外观<select id="meTheme" aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+  <button id="meShare">${uiIcon("people", 16)} 分享计划</button>
+ </div>
+</div>
+<section class="m-settings m-box" id="meSettings">
+ <div class="m-line m-panel-title"><h2>会合设置</h2><button class="m-link" id="meReset">${uiIcon("reset", 14)} 重置</button></div>
+ <div class="m-line"><h3>出行成员 <small id="meCount"></small></h3><button id="meAdd" class="m-link">${uiIcon("plus", 14)} 添加成员</button></div>
  <div id="meTeam"></div>
  <label class="m-check"><input type="checkbox" id="meCustom">分别设置时限与最早出发时间</label>
  <div class="m-rule"></div>
@@ -50,27 +68,33 @@
  <div id="meBudget"><div class="m-line"><label for="meLimit">个人时间上限</label><strong id="meValue"></strong></div>
  <input id="meLimit" type="range" min="1" max="30" step=".1"></div>
  <div class="m-line m-pair"><label>会合时间<input type="time" id="meArrival" required></label><label>提前到达<select id="meBuffer">${options({ 0: "不预留", 2: "2 分钟", 5: "5 分钟", 10: "10 分钟" })}</select></label></div>
- <button id="meGo" class="m-primary">查看会合路线 ↓</button>
+ <button id="meGo" class="m-primary">查看会合路线 ${uiIcon("arrow", 16)}</button>
  <details><summary>计算口径与数据说明</summary><p>按双向路网估算，步行 80 米/分，骑行 200 米/分。按分钟向前取整出发，最早时间按会合当天计算。约饭筛选中餐与快餐，饮品和食堂依赖名称或分类，书屋仅 1 条记录。校内按设施坐标与校界判断。楼栋定位、接入线和补全道路为估算，未核查门禁、停车与营业情况。地图 © OpenStreetMap contributors。</p></details>
 </section>
 <section class="m-center" id="meCenter">
- <div class="m-line m-bar"><div class="m-tabs" id="meLayers">${buttons({ route: "路线", personal: "个人", count: "人数" }, "layer")}</div>
- <select id="meTheme" aria-label="外观"><option value="system">系统</option><option value="light">浅色</option><option value="dark">深色</option></select></div>
+ <div class="m-mobile-nav"><button id="meJumpSettings">会合设置</button><button id="meJumpResults">会合推荐</button></div>
  <div class="m-stage">
  <canvas id="meetCanvas" aria-label="多人会合地图，可拖动和滚轮缩放"></canvas><canvas id="meetDots" aria-hidden="true"></canvas>
+ <div id="meSafe" aria-hidden="true"></div>
  <div id="meMapNote"></div>
- <div class="m-zoom"><button id="meIn" aria-label="放大">＋</button><button id="meOut" aria-label="缩小">−</button><button id="meFit">全览</button></div>
- <div id="meLegend"></div>
+ <div class="m-zoom"><button id="meIn" aria-label="放大">${uiIcon("plus", 17)}</button><button id="meOut" aria-label="缩小">${uiIcon("minus", 17)}</button><button id="meFit" title="还原地图" aria-label="还原地图">${uiIcon("target", 17)}</button></div>
  </div>
+ <div class="m-dock">
+ <div class="m-bar"><div class="m-tabs" id="meLayers">${buttons({ route: "路线", personal: "个人", count: "人数" }, "layer")}</div>
+ <button id="meExpand" aria-pressed="false">展开地图</button></div>
  <div class="m-player" id="mePlayer">
  <div class="m-line"><button id="mePlay" class="m-solid">▶ 模拟出行</button><input id="meTime" type="range" value="0" min="0" step=".001" aria-label="时间进度"><output id="meClock">0:00</output><select id="meRate" aria-label="播放速度">${options({ 1: "1×", 5: "5×", 20: "20×", 60: "60×" }, 20)}</select></div>
- <div id="meStatus"></div></div>
+ </div>
+ </div>
+ <div id="meLegend"></div>
+ <div id="meStatus" aria-live="off"></div>
 </section>
 <section class="m-results m-box" id="meResults">
- <div class="m-line"><h2>会合推荐</h2><small id="meTotal" aria-live="polite"></small></div>
+ <div class="m-line m-panel-title"><h2>会合推荐</h2><small id="meTotal" aria-live="polite"></small></div>
  <div class="m-tabs" id="meStrategies">${buttons(B.strategies, "strategy")}</div>
  <div id="meStrategyHint"></div>
  <div id="meOutput"></div>
+ <button class="m-link" id="meBackMap">返回会合地图 ↑</button>
 </section>`;
   function pointButtons(list) {
     return list
@@ -128,7 +152,7 @@
  ${p.id >= 1000 ? `<small class="m-origin-summary">${esc(B.originById(p.id).name)} · ${esc(B.originById(p.id).detail)}</small>` : ""}
  ${c.custom ? `<div class="m-line m-pair"><label>上限 / 分钟<input data-key="limit" type="number" min="1" max="120" step=".1" value="${p.limit}"></label><label>最早出发<input data-key="early" type="time" value="${p.early}"></label></div>` : ""}</div>`,
         )
-        .join("") + `<small>搜索楼号、校门或设施，点彩色字母在地图选点</small>`;
+        .join("") + `<small>搜索起点，或点彩色字母在地图选点</small>`;
   }
   let chooser;
   function closePicker() {
@@ -264,7 +288,7 @@
     if (pick != null) {
       picking = picking === +pick ? -1 : +pick;
       showMap();
-      $("meCenter").scrollIntoView({ block: "nearest" });
+      if (matchMedia("(max-width:760px)").matches) $("meCenter").scrollIntoView({ block: "start" });
     }
   };
   $("meAdd").onclick = () => {
@@ -291,7 +315,7 @@
     layer = "route";
     picking = -1;
     showMap();
-    $("meCenter").scrollIntoView({ block: "nearest" });
+    if (matchMedia("(max-width:760px)").matches) $("meCenter").scrollIntoView({ block: "start" });
   };
   $("meCustom").onchange = (e) => {
     c.custom = e.target.checked;
@@ -313,8 +337,9 @@
     };
   }
   $("mePurpose").onclick = (e) => {
-    if (e.target.dataset.purpose) {
-      c.type = e.target.dataset.purpose;
+    const choice = e.target.closest("[data-purpose]");
+    if (choice) {
+      c.type = choice.dataset.purpose;
       compute();
     }
   };
@@ -358,6 +383,7 @@
         c.extra = +e.target.value;
         compute();
       };
+    $("meShare").disabled = !current;
     const out = $("meOutput");
     if (!current) {
       const next = Math.ceil(threshold * 10) / 10;
@@ -396,7 +422,7 @@
  </article>
  <h3>建议出发时间</h3>
  ${team.map((p, i) => `<div class="m-trip" tabindex="0" data-trip="${i}" style="--dot:var(--member-${i})"><div class="m-line"><strong>${letter(i)} · ${esc(p.origin.name)}</strong><span>${p.mode === "bike" ? "骑行" : "步行"} ${fixed(v.times[i])} 分</span><b>${v.departures[i]}</b></div><div><i style="width:${(100 * v.times[i]) / (v.max || 1)}%"></i></div></div>`).join("")}
- <button class="m-primary" id="meShare">分享会合计划 ↗</button>
+
  <p>${note}</p>
  <h3>推荐地点</h3>
  ${groups[c.strategy].map((g, i) => `<button data-row="${g[0].f.id}" class="m-place" aria-pressed="${v === g[0]}"><b>0${i + 1}</b><span>${esc(g[0].f.name)}${g.length > 1 ? " · 附近 " + g.length + " 家" : ""}</span><small>最远 ${fixed(g[0].max)} 分</small></button>`).join("")}
@@ -513,15 +539,16 @@
         picking = -1;
         showMap();
       };
-    $("meLegend").textContent = pick
+    $("meLegend").innerHTML = pick
       ? "切换类别后点击地图标记选点"
       : {
-          personal: "彩色路段 · 个人可达　圆点 · 共同地点",
-          route: "● 可选地点 · 点选对比　★ 会合点",
-          count: "浅蓝 → 深蓝 · 人数递增　绿色 · 全员",
+          personal: '<span>彩色路段 · 个人可达</span><span><i class="m-sample"></i>共同地点</span>',
+          route: '<span><i class="m-sample"></i>可选地点 · 点选对比</span><span><b>★</b>会合点</span>',
+          count:
+            '<span><i class="m-count"></i>人数递增</span><span><i class="m-shared"></i>全员可达</span>',
         }[layer];
     const route = layer === "route";
-    $("mePlayer").hidden = pick || (route && !current);
+    $("meStatus").hidden = $("mePlayer").hidden = pick || (route && !current);
     if ($("mePlayer").hidden) return;
     expanded = route ? 0 : Math.max(0, ...result.team.map((p) => p.budget));
     $("meTime").max = route ? current.max : expanded;
@@ -537,7 +564,7 @@
       map.move(t);
       $("meStatus").textContent =
         t === 0
-          ? "模拟同时出发 · 按时集合请参考出发安排"
+          ? "同时出发模拟 · 按时集合请看出发安排"
           : t >= current.max
             ? "全员到达 · 最早到达者等待 " + fixed(current.gap) + " 分钟"
             : current.times
@@ -604,12 +631,34 @@
     $("mePlay").textContent = "Ⅱ 暂停";
     playing = requestAnimationFrame(frame);
   };
+  function expandMap(on) {
+    root.classList.toggle("m-expanded", on);
+    $("meExpand").textContent = on ? "退出大图" : "展开地图";
+    $("meExpand").setAttribute("aria-pressed", String(on));
+    map.fit();
+  }
+  matchMedia("(max-width:760px)").addEventListener("change", () => {
+    if (root.classList.contains("m-expanded")) expandMap(false);
+  });
+  $("meExpand").onclick = () => expandMap(!root.classList.contains("m-expanded"));
+  document.addEventListener("keydown", (event) => {
+    if (
+      event.key === "Escape" &&
+      root.classList.contains("m-expanded") &&
+      !document.querySelector("dialog[open]")
+    )
+      expandMap(false);
+  });
+  $("meJumpSettings").onclick = () => $("meSettings").scrollIntoView({ block: "start" });
+  $("meJumpResults").onclick = () => $("meResults").scrollIntoView({ block: "start" });
+  $("meBackMap").onclick = () => $("meCenter").scrollIntoView({ block: "start" });
   $("meFit").onclick = map.fit;
   $("meIn").onclick = () => map.zoom(1.4);
   $("meOut").onclick = () => map.zoom(1 / 1.4);
   function view() {
     closePicker();
     if (state.view !== "meeting") {
+      if (root.classList.contains("m-expanded")) expandMap(false);
       stop();
       return;
     }

@@ -1,20 +1,8 @@
-/* 会合视图只共享站点主题变量和导航。 */
+/* 会合控件与地图使用站点主题。 */
 #mainContent[hidden],
 #meet[hidden],
 .meet-ui [hidden] {
   display: none !important;
-}
-#meet {
-  height: auto;
-  position: fixed;
-  inset: 100px 24px 20px;
-  max-width: none;
-  width: auto;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  grid-template-columns: clamp(274px, 22vw, 338px) minmax(0, 1fr) clamp(300px, 24vw, 370px);
-  gap: 14px;
 }
 .meet-ui {
   font:
@@ -92,8 +80,8 @@
 .meet-ui .m-solid,
 .meet-ui .m-primary:not(:disabled):hover,
 .meet-ui .m-solid:not(:disabled):hover {
-  background: #087782;
-  color: white;
+  background: var(--green);
+  color: var(--surface);
   border: 0;
 }
 .meet-ui .m-primary {
@@ -112,15 +100,6 @@
   background: transparent;
   height: 26px;
 }
-.m-box,
-.m-center {
-  min-height: 0;
-  min-width: 0;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  box-shadow: 0 5px 18px #16465508;
-}
 .m-box {
   padding: 18px;
   overflow: auto;
@@ -133,11 +112,6 @@
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
-}
-.m-kicker {
-  font: bold 12px Arial;
-  letter-spacing: 2px;
-  color: var(--green);
 }
 .m-person {
   margin: 9px 0;
@@ -214,8 +188,6 @@
 }
 .m-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
   margin: 9px 0;
 }
 .m-grid button {
@@ -255,46 +227,6 @@
   color: var(--green-dark);
   margin-top: 13px;
 }
-.m-center {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.m-bar,
-.m-player {
-  padding: 12px;
-}
-.m-tabs {
-  display: flex;
-  background: var(--control-bg);
-  padding: 3px;
-  border-radius: 10px;
-  gap: 2px;
-}
-.m-tabs button {
-  flex: 1;
-  background: none;
-  padding: 0 10px;
-  height: 32px;
-  border: 0;
-  font-size: 13px;
-}
-.meet-ui .m-tabs button[aria-pressed="true"] {
-  background: var(--surface);
-  box-shadow: 0 1px 5px #2046511a;
-}
-#meTheme {
-  padding: 3px 4px;
-  width: 65px;
-  font-size: 12px;
-}
-.m-stage {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  background: var(--paper);
-  overflow: hidden;
-}
 .m-stage canvas {
   position: absolute;
   inset: 0;
@@ -308,70 +240,6 @@
 }
 #meetDots {
   pointer-events: none;
-}
-#meMapNote,
-#meLegend,
-.m-zoom {
-  position: absolute;
-  background: var(--surface);
-  border-radius: 9px;
-  box-shadow: 0 3px 16px #19383d14;
-  padding: 7px 10px;
-  font-size: 12px;
-  max-width: calc(100% - 24px);
-}
-#meMapNote {
-  top: 12px;
-  left: 12px;
-  font-weight: bold;
-  color: var(--green-dark);
-}
-#meLegend {
-  bottom: 12px;
-  left: 12px;
-  pointer-events: none;
-}
-.m-zoom {
-  right: 12px;
-  bottom: 55px;
-  display: grid;
-  padding: 3px;
-  gap: 3px;
-}
-.m-zoom button {
-  padding: 0 6px;
-  background: transparent;
-  border: 0;
-}
-.m-player input {
-  flex: 1;
-}
-#meRate {
-  padding: 0 3px;
-  font-size: 12px;
-}
-#meClock {
-  font-size: 13px;
-}
-#meStatus {
-  margin-top: 7px;
-}
-#meStrategies {
-  margin: 15px 0 7px;
-}
-.m-best {
-  margin: 12px 0 17px;
-  background: var(--green-soft);
-  border-radius: 12px;
-  padding: 14px;
-}
-.m-best small {
-  color: var(--green-dark);
-}
-.m-best h2 {
-  margin: 5px 0 13px;
-  font-size: 20px;
-  overflow-wrap: anywhere;
 }
 .m-stats {
   display: grid;
@@ -464,107 +332,6 @@
   width: auto;
   margin: 0;
 }
-@media (max-width: 1150px) {
-  #meet {
-    inset: 96px 10px 10px;
-    gap: 8px;
-    grid-template-columns: 252px minmax(0, 1fr) 273px;
-  }
-  .m-box {
-    padding: 12px;
-  }
-  .m-tabs button {
-    padding: 0 6px;
-    font-size: 12px;
-  }
-  .site-header {
-    gap: 6px !important;
-    padding-inline: 10px !important;
-  }
-  .site-nav .nav {
-    padding-inline: 7px !important;
-  }
-}
-@media (max-width: 1010px) {
-  .site-nav .ui-icon {
-    display: none !important;
-  }
-  .m-bar {
-    flex-wrap: wrap;
-    padding: 7px;
-  }
-  .m-player {
-    padding: 7px;
-  }
-  #meet {
-    grid-template-columns: 250px minmax(0, 1fr);
-    overflow: auto;
-    grid-template-rows: minmax(500px, 1fr) auto;
-  }
-  .m-results {
-    grid-column: 1/-1;
-    overflow: visible;
-  }
-}
-@media (max-width: 760px) {
-  .site-header .site-nav {
-    overflow-x: auto;
-    gap: 0;
-  }
-  .site-header .site-nav .nav {
-    font-size: 12px !important;
-    white-space: nowrap;
-    padding: 4px 6px !important;
-    min-width: max-content;
-  }
-  #meet {
-    position: static;
-    display: flex;
-    flex-direction: column;
-    padding: 8px;
-    gap: 12px;
-  }
-  .m-center {
-    flex: none;
-    height: 70svh;
-    min-height: 450px;
-  }
-  .m-box {
-    padding: 16px;
-    overflow: visible;
-  }
-  .m-player .m-solid {
-    padding-inline: 7px;
-    font-size: 12px;
-  }
-  .m-bar {
-    padding: 8px;
-  }
-  .m-tabs button {
-    padding: 0 5px;
-  }
-}
-@media (max-width: 1150px) {
-  #meLayers button {
-    padding-inline: 5px;
-  }
-}
-@media (max-width: 380px) {
-  #meLayers button {
-    padding-inline: 3px;
-  }
-  .m-bar {
-    gap: 3px;
-  }
-  #meTheme {
-    width: 52px;
-  }
-}
-@media (min-width: 1151px) and (max-width: 1210px) {
-  #meLayers button {
-    padding-inline: 6px;
-  }
-}
 #meMapNote select {
   height: 28px;
   padding: 2px;
@@ -589,15 +356,6 @@
 }
 #meLayers {
   min-width: 0;
-}
-@media (max-width: 370px) {
-  .site-header .site-nav .nav {
-    font-size: 11px !important;
-    padding: 4px 2px !important;
-    min-width: 0;
-    white-space: normal;
-    line-height: 1.3;
-  }
 }
 .m-search-panel {
   margin: 7px 0 12px;
@@ -671,4 +429,678 @@
 }
 #meHits:not(:empty) {
   width: min(245px, 60vw);
+}
+
+/* 与总览共用全屏地图、左右浮窗和底部工具栏的布局。 */
+#meet {
+  --edge: 24px;
+  --left: clamp(256px, 19vw, 290px);
+  --right: clamp(272px, 20vw, 310px);
+  --mx: calc(var(--edge) + var(--left) + 18px);
+  --mr: calc(var(--edge) + var(--right) + 18px);
+  --free: calc(100% - var(--mx) - var(--mr));
+  --map-center: calc((100% + var(--mx) - var(--mr)) / 2);
+  position: fixed;
+  inset: 0;
+  display: block;
+  height: auto;
+  width: auto;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+}
+.m-heading h1 {
+  position: absolute;
+  z-index: 2;
+  left: calc(var(--edge) + 4px);
+  top: 106px;
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: 1px;
+  line-height: 36px;
+  text-shadow: 0 0 5px var(--paper);
+}
+.m-box {
+  position: absolute;
+  top: 166px;
+  bottom: 100px;
+  z-index: 3;
+  padding: 16px;
+  border: none;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px #24444c0c;
+  overscroll-behavior: contain;
+}
+.m-settings {
+  left: var(--edge);
+  width: var(--left);
+}
+.m-results {
+  right: var(--edge);
+  width: var(--right);
+}
+.m-panel-title {
+  margin-bottom: 16px;
+}
+.m-panel-title h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.meet-ui .m-panel-title small {
+  font-size: 12px;
+}
+.meet-ui .m-link,
+.m-actions button,
+.m-zoom button,
+.m-grid button,
+#meGo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.meet-ui button svg {
+  pointer-events: none;
+  flex: none;
+}
+.meet-ui .m-link {
+  font-size: 12px;
+}
+
+.m-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.m-grid button {
+  min-height: 42px;
+  font-weight: 400;
+}
+.m-grid button:not([aria-pressed="true"]) {
+  border-color: transparent;
+}
+.m-grid button[aria-pressed="true"] {
+  font-weight: 600;
+}
+.meet-ui .m-person input,
+.meet-ui .m-person select,
+.meet-ui .m-pair :is(select, input),
+#meAll {
+  background: var(--surface);
+  border-radius: 4px;
+  height: 38px;
+}
+.meet-ui .m-pair label {
+  font-size: 13px;
+}
+.m-center {
+  position: absolute;
+  inset: 0;
+}
+.m-stage {
+  position: absolute;
+  inset: 0;
+  background: var(--paper);
+  overflow: hidden;
+}
+#meSafe {
+  position: absolute;
+  pointer-events: none;
+  inset: 182px calc(var(--mr) + 20px) 178px calc(var(--mx) + 20px);
+}
+.m-mobile-nav {
+  display: none;
+}
+#meMapNote,
+#meLegend,
+.m-zoom,
+.m-bar,
+.m-player,
+.m-actions,
+#meStatus {
+  background: var(--surface);
+  color: var(--ink);
+  border: 0;
+  box-shadow: 0 3px 14px #24444c08;
+  border-radius: 10px;
+}
+#meMapNote,
+#meLegend,
+#meStatus {
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+#meMapNote {
+  position: absolute;
+  left: var(--mx);
+  top: 106px;
+  max-width: var(--free);
+  max-height: max(115px, calc(100% - 240px));
+  overflow: auto;
+  font-weight: 400;
+  z-index: 1;
+  overflow-wrap: anywhere;
+}
+#meLegend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 6px;
+}
+#meLegend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+#meLegend .m-sample {
+  background: #12867f;
+}
+#meLegend .m-count {
+  width: 30px;
+  height: 6px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #9dd2f6, #287fc3);
+}
+#meLegend .m-shared {
+  border-radius: 2px;
+  background: #008478;
+}
+#meLegend b {
+  font-size: 14px;
+  color: #a45904;
+}
+#meLegend {
+  position: absolute;
+  left: var(--mx);
+  right: var(--mr);
+  text-align: center;
+  bottom: 22px;
+  pointer-events: none;
+}
+.m-zoom {
+  display: flex;
+  position: absolute;
+  top: 106px;
+  right: var(--edge);
+  bottom: auto;
+  gap: 0;
+  padding: 2px;
+}
+.m-zoom button {
+  width: 40px;
+  height: 36px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+}
+.m-zoom button + button {
+  border-left: 1px solid var(--line);
+}
+.m-actions {
+  z-index: 4;
+  position: absolute;
+  bottom: 20px;
+  right: var(--edge);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 7px;
+}
+.m-actions label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.m-actions button,
+.m-actions select {
+  background: var(--surface);
+  font-size: 12px;
+  border-radius: 5px;
+  height: 32px;
+  padding: 3px 8px;
+}
+.m-actions button {
+  color: var(--green-dark);
+}
+#meStatus {
+  position: absolute;
+  left: var(--edge);
+  bottom: 20px;
+  width: var(--left);
+  max-height: 74px;
+  overflow: auto;
+  color: var(--muted);
+}
+.m-dock {
+  position: absolute;
+  bottom: 84px;
+  left: var(--map-center);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: min(var(--free), 630px);
+  pointer-events: none;
+}
+.m-player,
+.m-bar {
+  pointer-events: auto;
+  padding: 4px;
+}
+.m-bar,
+.m-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.m-tabs {
+  padding: 0;
+  background: transparent;
+  border-radius: 6px;
+}
+.m-bar button,
+.m-player button,
+.m-player select,
+.m-tabs button {
+  font-size: 12px;
+  min-height: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 9px;
+  font-weight: 400;
+}
+.m-bar button,
+.m-tabs button {
+  background: none;
+}
+.m-actions button:hover {
+  background: var(--green-soft);
+}
+.meet-ui .m-tabs button[aria-pressed="true"] {
+  background: var(--green-soft);
+  color: var(--green-dark);
+  font-weight: 600;
+  box-shadow: none;
+}
+.m-player {
+  flex: 1;
+  min-width: 0;
+  max-width: 350px;
+}
+.m-player input {
+  flex: 1;
+}
+#meRate {
+  padding: 0 2px;
+}
+#meClock {
+  font-size: 12px;
+}
+#meStrategies {
+  border: 1px solid var(--line);
+  gap: 0;
+  margin: 0 0 6px;
+}
+#meStrategies button {
+  flex: 1;
+}
+#meStrategies button + button {
+  border-left: 1px solid var(--line);
+}
+#meStrategyHint {
+  margin-bottom: 10px;
+}
+.m-best {
+  margin: 12px -16px 14px;
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: none;
+  border-radius: 0;
+}
+.m-best h2 {
+  font-size: 19px;
+  margin: 4px 0 5px;
+}
+.m-best small {
+  color: var(--muted);
+}
+.m-best > small:first-child {
+  color: var(--green-dark);
+}
+.m-stats {
+  margin-top: 8px;
+}
+.m-stats b {
+  font-size: 27px;
+  line-height: 1.2;
+}
+.m-trip {
+  margin-top: 5px;
+}
+#meOutput > p {
+  border-block: 1px solid var(--line);
+  padding: 12px 0;
+  margin: 14px 0;
+}
+#meet.m-expanded {
+  --mx: var(--edge);
+  --mr: var(--edge);
+}
+@media (min-width: 761px) {
+  .m-expanded :is(.m-box, .m-heading, #meStatus) {
+    display: none;
+  }
+}
+.m-expanded #meMapNote {
+  max-width: calc(100% - 200px);
+}
+.m-expanded #meLegend {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: min(660px, 90%);
+}
+@media (max-width: 1150px) {
+  .site-header {
+    gap: 6px !important;
+    padding-inline: 10px !important;
+  }
+  .site-nav .nav {
+    padding-inline: 7px !important;
+  }
+  #meet {
+    --edge: 14px;
+    --left: 240px;
+    --right: 248px;
+    --mx: calc(var(--left) + 26px);
+    --mr: calc(var(--right) + 26px);
+  }
+  .m-dock {
+    bottom: 72px;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .m-player {
+    width: 100%;
+  }
+  #meSafe {
+    top: 178px;
+    bottom: 196px;
+  }
+  .m-actions {
+    gap: 3px;
+  }
+}
+@media (max-width: 1010px) {
+  .site-nav .ui-icon {
+    display: none !important;
+  }
+  #meet {
+    --edge: 10px;
+    --left: 218px;
+    --right: 222px;
+    --mx: 236px;
+    --mr: 240px;
+  }
+  .m-box {
+    padding: 12px;
+  }
+  .m-best {
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+  .m-settings .m-line {
+    gap: 3px;
+  }
+  .m-grid button {
+    font-size: 12px;
+    padding: 0 2px;
+  }
+  .m-person .m-initial {
+    height: 23px;
+    width: 23px;
+  }
+  .meet-ui [data-key="mode"] {
+    width: 58px;
+    padding: 2px;
+  }
+  .meet-ui [data-remove] {
+    width: 15px;
+  }
+  .m-actions label {
+    font-size: 0;
+    gap: 0;
+  }
+  .m-actions button,
+  .m-actions select {
+    padding-inline: 5px;
+  }
+  .m-trip .m-line {
+    font-size: 11px;
+  }
+  #meLegend {
+    padding: 7px 4px;
+  }
+}
+@media (min-width: 761px) and (max-height: 670px) {
+  .m-box {
+    top: 139px;
+    bottom: 85px;
+  }
+  .m-heading h1,
+  #meMapNote,
+  .m-zoom {
+    top: 89px;
+  }
+  #meSafe {
+    top: min(153px, 36%);
+    bottom: min(178px, 39%);
+  }
+  .m-dock {
+    bottom: 66px;
+  }
+  #meLegend,
+  .m-actions,
+  #meStatus {
+    bottom: 12px;
+  }
+}
+@media (max-width: 760px) {
+  .site-header .site-nav {
+    overflow-x: auto;
+    gap: 0;
+  }
+  .site-header .site-nav .nav {
+    font-size: 12px !important;
+    white-space: nowrap;
+    padding: 4px 6px !important;
+    min-width: max-content;
+  }
+  #meet {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    padding: 0 12px 12px;
+    gap: 14px;
+    margin: 0;
+    width: 100%;
+  }
+  .m-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding-top: 6px;
+  }
+  .m-heading h1 {
+    position: static;
+    font-size: 22px !important;
+  }
+  .m-actions {
+    position: static;
+    box-shadow: none;
+    padding: 0;
+    background: transparent;
+    gap: 5px;
+  }
+  .m-actions button,
+  .m-actions select {
+    font-size: 12px;
+    padding: 3px 5px;
+  }
+  .m-center {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .m-mobile-nav {
+    display: flex;
+    gap: 8px;
+    padding: 10px;
+  }
+  .m-mobile-nav button {
+    flex: 1;
+  }
+  .m-box {
+    position: static;
+    width: 100%;
+    height: auto;
+    padding: 16px;
+    overflow: visible;
+  }
+  .m-settings {
+    order: 2;
+  }
+  .m-results {
+    order: 3;
+  }
+  .m-best {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+  .m-stage {
+    position: relative;
+    height: 48svh;
+    min-height: 320px;
+  }
+  #meSafe {
+    inset: 74px 58px 38px 34px;
+  }
+  #meMapNote {
+    top: 10px;
+    left: 10px;
+    max-width: calc(100% - 20px);
+    max-height: calc(100% - 20px);
+    padding: 6px 8px;
+  }
+  .m-zoom {
+    right: 8px;
+    top: 65px;
+    flex-direction: column;
+  }
+  .m-zoom button {
+    width: 35px;
+  }
+  .m-zoom button + button {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .m-dock {
+    position: static;
+    transform: none;
+    width: 100%;
+    gap: 0;
+    padding: 5px 4px 0;
+  }
+  .m-player,
+  .m-bar {
+    box-shadow: none;
+  }
+  .m-player {
+    max-width: none;
+  }
+  #meStatus,
+  #meLegend {
+    position: static;
+    width: 100%;
+    max-width: 100%;
+    box-shadow: none;
+    padding: 5px 10px;
+    text-align: center;
+    line-height: 1.5;
+  }
+  #meStatus {
+    padding-bottom: 10px;
+  }
+  #meExpand {
+    display: none;
+  }
+  #meLayers button {
+    padding-inline: 15px;
+  }
+  .m-grid button {
+    font-size: 13px;
+  }
+  .m-player button {
+    padding-inline: 7px;
+  }
+  .m-expanded #meLegend {
+    transform: none;
+    width: 100%;
+  }
+  .m-expanded #meMapNote {
+    max-width: calc(100% - 20px);
+  }
+}
+@media (max-width: 370px) {
+  .site-header .site-nav .nav {
+    font-size: 11px !important;
+    padding: 4px 2px !important;
+    min-width: 0;
+    white-space: normal;
+    line-height: 1.3;
+  }
+  .m-actions button svg {
+    display: none;
+  }
+  .m-actions select {
+    width: 70px;
+  }
+}
+:root[data-theme="dark"]
+  #meet
+  :is(.m-box, .m-bar, .m-player, .m-actions, .m-zoom, #meLegend, #meStatus, #meMapNote) {
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 6px 20px #09161c30;
+}
+@media (min-width: 761px) {
+  #meBackMap {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  #meBackMap {
+    margin-top: 12px;
+  }
+  .m-mobile-nav button {
+    background: var(--surface);
+    color: var(--green-dark);
+  }
+  #mePickType {
+    max-width: 110px;
+  }
 }
