@@ -39,7 +39,7 @@
       <div class="map-bottom"><span><b id="reachableCount">-</b> 个设施可达</span><span id="selectedDormText">-</span></div>
     </div>
     <aside class="sidebar"><div class="controls panel">
-      <div class="panel-head"><h2>生活圈设置</h2><button id="reset" class="text-button"><span data-icon="reset"></span>重置</button></div>
+      <div class="panel-head"><h2 id="settingsTitle">生活圈设置</h2><button id="reset" class="text-button"><span data-icon="reset"></span>重置</button></div>
       <label class="field-label" for="originSearch">查找楼号或生活区</label><input id="originSearch" type="search" placeholder="例如：53、博学苑" autocomplete="off"><p class="field-help" id="originSearchHint"></p><label class="field-label" for="dorm">出发点（生活区楼栋 / 校门）</label><select id="dorm"></select>
       <label class="field-label">出行方式</label><div class="segmented"><button id="walk" class="selected" aria-pressed="true"><span data-icon="walk"></span>步行</button><button id="bike" aria-pressed="false"><span data-icon="bike"></span>骑行</button></div>
       <div class="field-label time-label">出行时间 <b>15 <small>分钟</small></b></div>
@@ -56,7 +56,7 @@
       <div class="control-divider"></div>
       </div><div class="results panel">
       <!-- 选址入口收集新增数量和首选目标。算法会同时计算三种方案。 -->
-      <div class="simulation-box" id="simulationBox"><div class="simulation-intro"><h3>新增设施选址</h3><p>设定数量与目标，比较三个可行方案。</p></div><div class="simulation-fields">
+      <div class="simulation-box" id="simulationBox"><div class="simulation-intro"><h3>新增设施选址</h3><p>按 64 栋楼和 5 个校门等权评估，比较三种方案。</p></div><div class="simulation-fields">
         <label class="field-label" for="count">新增设施数量</label><div class="count-control"><button id="minus" aria-label="减少设施数量">−</button><input id="count" type="number" min="1" max="3" value="3" aria-label="新增设施数量"><button id="plus" aria-label="增加设施数量">＋</button><span>个</span></div>
         <label class="field-label" for="objective">优先考虑</label><select id="objective"><option value="coverage">覆盖更多出发点</option><option value="time">缩短平均出行时间</option><option value="fair">兼顾服务公平性</option></select>
         </div><fluent-button id="simulate" appearance="accent">运行选址模拟 <span data-icon="arrow"></span></fluent-button>
@@ -80,7 +80,7 @@
 
 <div class="toast" id="toast" role="status"></div>
 <!-- 加载顺序依次建立布局、图标、GIS 数据、模型和目录，再启动交互和回放。 -->
-<script src="layout.js?v=20261028-exactA"></script><script src="icons.js"></script><script src="fzu-data.js"></script><script src="model.js?v=origins1"></script><script src="building-catalog.js"></script><script src="app.js?v=pan1"></script>
+<script src="layout.js?v=20261028-exactA"></script><script src="icons.js"></script><script src="fzu-data.js"></script><script src="model.js?v=origins1"></script><script src="building-catalog.js"></script><script src="app.js?v=site-settings"></script>
 <script src="process.js?v=20261028-process"></script>
 <script src="meeting-model.js?v=origins1"></script>
 <script src="meeting-map.js?v=layers4"></script>

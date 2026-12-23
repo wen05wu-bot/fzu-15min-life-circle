@@ -24,6 +24,9 @@ function setView(view, scroll = true) {
   $("mainContent").hidden = view === "meeting";
   document.querySelector(".skip-link").href = view === "meeting" ? "#meet" : "#workbench";
   document.body.dataset.view = view;
+  // 选址评估全部出发点，隐藏仅影响个人地图预览的控件，保留原选择。
+  document.querySelector(".origin-group").hidden = view === "simulation";
+  $("settingsTitle").textContent = view === "simulation" ? "选址设置" : "生活圈设置";
   if (view === "personal") $("preferences").open = true;
   document.querySelectorAll(".site-nav [data-view]").forEach((b) => {
     const active = b.dataset.view === view;
@@ -37,7 +40,7 @@ function setView(view, scroll = true) {
   $("pageSubtitle").hidden = !subtitles[view];
   if (scroll) {
     if (view === "comparison") $("comparisonSection").scrollIntoView({ behavior: "smooth", block: "start" });
-    else if (view === "simulation") $("simulationBox").scrollIntoView({ behavior: "smooth", block: "center" });
+    else if (view === "simulation") document.querySelector(".controls").scrollIntoView({ behavior: "smooth", block: "start" });
     else if (view === "personal") $("preferences").scrollIntoView({ behavior: "smooth", block: "center" });
     else {
       document.querySelector(".sidebar").scrollTop = 0;
