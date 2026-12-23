@@ -27,7 +27,7 @@
     Object.entries(obj)
       .map(
         ([v, t]) =>
-          `<button data-${attr}="${v}" title="${{ common: "共同可达路段", personal: "个人生活圈", count: "可达人数", route: "多人路线" }[v] || t}">${t}</button>`,
+          `<button data-${attr}="${v}" title="${{ personal: "个人生活圈", count: "可达人数", route: "多人路线" }[v] || t}">${t}</button>`,
       )
       .join("");
   const options = (obj, v) =>
@@ -54,7 +54,7 @@
  <details><summary>计算口径与数据说明</summary><p>按双向路网估算，步行 80 米/分，骑行 200 米/分。按分钟向前取整出发，最早时间按会合当天计算。约饭筛选中餐与快餐，饮品和食堂依赖名称或分类，书屋仅 1 条记录。校内按设施坐标与校界判断。楼栋定位、接入线和补全道路为估算，未核查门禁、停车与营业情况。地图 © OpenStreetMap contributors。</p></details>
 </section>
 <section class="m-center" id="meCenter">
- <div class="m-line m-bar"><div class="m-tabs" id="meLayers">${buttons({ route: "路线", personal: "个人", common: "交集", count: "人数" }, "layer")}</div>
+ <div class="m-line m-bar"><div class="m-tabs" id="meLayers">${buttons({ route: "路线", personal: "个人", count: "人数" }, "layer")}</div>
  <select id="meTheme" aria-label="外观"><option value="system">系统</option><option value="light">浅色</option><option value="dark">深色</option></select></div>
  <div class="m-stage">
  <canvas id="meetCanvas" aria-label="多人会合地图，可拖动和滚轮缩放"></canvas><canvas id="meetDots" aria-hidden="true"></canvas>
@@ -517,7 +517,6 @@
       : {
           personal: "彩色路段 · 个人可达　圆点 · 共同地点",
           route: "● 可选地点 · 点选对比　★ 会合点",
-          common: "绿色路段 · 全员均可达",
           count: "浅蓝 → 深蓝 · 人数递增　绿色 · 全员",
         }[layer];
     const route = layer === "route";

@@ -131,10 +131,9 @@ window.MeetMap = function (canvas, overlay, onPick) {
       if (layer === "personal") {
         const who = focus < 0 ? 0 : focus;
         B.intervals(e, [r.team[who]], phase, (a, b) => segment(a, b, who));
-      } else
-        B.intervals(e, r.team, phase, (a, b, n) => {
-          if (layer === "count" || n === r.team.length) segment(a, b, n - 1);
-        });
+      } else if (layer === "count") {
+        B.intervals(e, r.team, phase, (a, b, n) => segment(a, b, n - 1));
+      }
     }
     ctx.strokeStyle = dark ? "#42636e" : "#bfd2d6";
     ctx.lineWidth = 3.2;

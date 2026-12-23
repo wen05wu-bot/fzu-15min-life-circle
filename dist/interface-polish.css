@@ -9,3 +9,15 @@
 
 #recalculate{background:#087f8b!important;color:#fff!important;border:1px solid transparent!important;box-shadow:none!important;border-radius:9px!important}#recalculate:hover:not(:disabled){background:#066b76!important}#recalculate:active:not(:disabled){background:#055964!important}#recalculate:disabled{background:var(--control-bg)!important;color:var(--muted)!important;cursor:not-allowed}#recalculate:focus-visible{outline:2px solid var(--focus);outline-offset:3px}:root[data-theme=dark] #recalculate:not(:disabled){background:#6ac6d0!important;color:#16333b!important}:root[data-theme=dark] #recalculate:hover:not(:disabled){background:#83d3db!important}
 
+
+/* 方案对比尚无结果时的定位图标 */
+#comparisonContent .empty-symbol {
+  color: #557995;
+  background: #e4eef6;
+  border-color: #bfd2e2;
+}
+:root[data-theme=dark] #comparisonContent .empty-symbol {
+  color: #afcce3;
+  background: #2b455a;
+  border-color: #4d6d86;
+}
