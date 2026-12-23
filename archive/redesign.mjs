@@ -1,0 +1,38 @@
+import fs from 'node:fs';
+let h=fs.readFileSync('dist/index.html','utf8');
+h=h.replace('<link rel="stylesheet" href="interface.css">','<link rel="stylesheet" href="workbench.css"><script defer src="fluent.js"></script>');
+h=h.replace(/<div class="context-row">[\s\S]*?<div class="page-heading">/,'<div hidden><b id="crumb"></b><button id="help">使用说明</button></div><div class="page-heading">');
+h=h.replace(/<div class="eyebrow"><span class="eyebrow-rule"><\/span>.*?<\/div>/,'');
+h=h.replace('把大学城，放进15分钟。','生活圈总览').replace('从一栋宿舍出发，了解服务覆盖，找到下一个值得建设的位置。','公共服务可达性分析 · 合成数据演示');
+h=h.replace('<button id="export" class="button secondary">','<div class="page-actions"><label class="theme-label">外观<select id="theme" aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><fluent-button id="export" appearance="outline">').replace(' 导出报告</button></div>',' 导出报告</fluent-button></div></div>');
+h=h.replace(/<div class="metrics-label">[\s\S]*?<\/div>/,'');
+h=h.replace(/<span class="section-index">\d+<\/span>\s*/g,'').replace('<span class="live-dot"></span>','');
+h=h.replace('<span class="demo-pill"><i></i>演示数据</span>','');
+h=h.replace('下一处设施，建在哪里？','新增设施选址').replace('<div class="lab-label">选址实验</div>','');
+h=h.replace('<div class="eyebrow">规划结果</div>','').replace('让每个方案，都有据可比。','方案对比');
+h=h.replace('理解这份生活圈分析','数据与计算方法').replace(/0[1-4] \/ /g,'').replace('了解了，开始探索 →','关闭');
+h=h.replace('<div class="eyebrow">DATA & METHODOLOGY</div>','<span>大学城生活圈实验室</span>');
+// Retain form order and IDs; the sidebar owns inputs and contextual facilities.
+const nearby=h.match(/<div class="nearby-section">[\s\S]*?<\/div><div class="simulation-box"/)[0];
+const near=nearby.slice(0,-'<div class="simulation-box"'.length);
+h=h.replace(near,'');
+h=h.replace('<div class="results panel">','<div class="results panel">');
+h=h.replace('    <div class="controls panel">','    <aside class="sidebar"><div class="controls panel">');
+h=h.replace('    <div class="results panel">',near+'<div class="results panel">');
+h=h.replace('  </section>\n  <section class="comparison"','  </aside></section>\n  <section class="comparison"');
+// CRLF input is normalized before the closing sidebar insertion.
+if(!h.includes('</aside>'))h=h.replace('  </section>\r\n  <section class="comparison"','  </aside></section>\r\n  <section class="comparison"');
+h=h.replace('<button id="simulate" class="button primary">','<fluent-button id="simulate" appearance="accent">').replace('运行选址模拟 <span data-icon="arrow"></span></button>','运行选址模拟 <span data-icon="arrow"></span></fluent-button>');
+h=h.replace(/[—–]/g,'-');fs.writeFileSync('dist/index.html',h);
+let a=fs.readFileSync('dist/app.js','utf8');
+a=a.replace(/const titles=.*?;\r?\n/,'const titles={overview:"生活圈总览",personal:"我的生活圈",simulation:"智能选址",comparison:"方案对比"};\n');
+a=a.replace(/const subtitles=.*?;\r?\n/,'const subtitles={overview:"公共服务可达性分析 · 合成数据演示",personal:"按出发位置与需求权重评估公共服务",simulation:"比较24个候选位置，模拟新增设施后的服务覆盖",comparison:"相同参数下的现状与选址结果"};\n');
+a=a.replace('state.view=view;if','state.view=view;document.body.dataset.view=view;if');
+a=a.replace("$('comparisonSection').scrollIntoView({behavior:'smooth',block:'start'});}","setView('comparison');}");
+a=a.replace('点击方案卡查看推荐位置','选择方案后返回地图查看推荐位置');
+a=a.replace(/\$\('comparisonContent'\)\.innerHTML='<div class="plan-grid">'[\s\S]*?document\.querySelectorAll\('\[data-plan\]'\)/,`$('comparisonContent').innerHTML='<div class="table-scroll"><table class="comparison-table"><thead><tr><th scope="col">方案</th><th scope="col">覆盖率</th><th scope="col">覆盖学生</th><th scope="col">平均时间</th><th scope="col">公平性</th><th scope="col">推荐位置</th><th scope="col">地图</th></tr></thead><tbody>'+[['baseline',{metrics:sim.base,points:[]}],...Object.entries(sim.plans)].map(([key,p])=>'<tr class="'+(key===state.plan?'selected':'')+'"><th scope="row">'+(key==='baseline'?'现状基线':objectiveNames[key])+'</th><td>'+fixed(p.metrics.coverage)+'%</td><td>'+fmt(p.metrics.covered)+' 人</td><td>'+fixed(p.metrics.avg)+' 分钟</td><td>'+fixed(p.metrics.fairness)+'</td><td>'+p.points.map(x=>x.name).join('、')+'</td><td>'+(key==='baseline'?'对照':'<button class="text-button" data-plan="'+key+'">'+(key===state.plan?'已选中 · 查看':'查看位置')+'</button>')+'</td></tr>').join('')+'</tbody></table></div><p class="comparison-explanation">覆盖率与平均时间针对当前设施类别；公平性基于五类综合服务与当前偏好。不同目标可能得到相同结果。以上均为教学模拟。</p>';
+  document.querySelectorAll('[data-plan]')`);
+a=a.replace("drawMap();toast('地图已显示'","drawMap();setView('simulation',false);toast('地图已显示'");
+a=a.replace(/[—–]/g,'-');
+a+='\nconst themeSelect=document.getElementById("theme");themeSelect.value=localStorage.getItem("campus-theme")||"system";function applyTheme(){const mode=themeSelect.value;document.documentElement.dataset.theme=mode==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):mode;localStorage.setItem("campus-theme",mode);window.dispatchEvent(new Event("campus-theme"));}themeSelect.onchange=applyTheme;matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme);applyTheme();\n';
+fs.writeFileSync('dist/app.js',a);

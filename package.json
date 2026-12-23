@@ -1,0 +1,15 @@
+{
+  "name": "campus-atlas",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node verify-fzu.cjs"
+  },
+  "dependencies": {
+    "@fluentui/web-components": "2.6.1",
+    "@tabler/icons": "3.35.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.11"
+  }
+}

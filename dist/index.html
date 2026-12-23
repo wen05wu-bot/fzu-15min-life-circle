@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<!-- 样式加载顺序决定优先级。最后一层负责界面尺寸和按钮的微调。 -->
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="探索大学城15分钟生活圈，评价公共设施可达性，模拟更公平的新增设施方案。"><title>福州大学旗山校区 · 15分钟生活圈</title><link rel="icon" type="image/svg+xml" href="favicon.svg"><meta name="theme-color" content="#f5f5ef"><meta property="og:title" content="福州大学旗山校区 · 15分钟生活圈"><meta property="og:description" content="大学城公共服务可达性评价与选址模拟"><link rel="stylesheet" href="workbench.css?v=20261028-exactA"><script defer src="fluent.js"></script><link rel="stylesheet" href="immersive.css?v=20261028-narrowleft"><link rel="stylesheet" href="process.css?v=20261028-process"><link rel="stylesheet" href="approved-design.css?v=20261101-final"><link rel="stylesheet" href="interface-polish.css?v=20261101-recalculate"></head>
+<body class="immersive-atlas"><a href="#workbench" class="skip-link">跳到地图分析工作台</a>
+<!-- 顶部导航切换工作台视图。data-view 的取值与 app.js 中的视图名对应。 -->
+<header class="site-header">
+  <a class="brand" href="#overview" aria-label="大学城生活圈首页"><span class="brandmark">15<span>′</span></span><span>福州大学<span class="brand-sub">旗山校区 / CAMPUS ATLAS</span></span></a>
+  <nav aria-label="主导航" class="site-nav">
+    <button data-view="overview" class="nav active" aria-current="page"><span data-icon="map"></span>生活圈总览</button>
+    <button data-view="personal" class="nav"><span data-icon="target"></span>我的生活圈</button>
+    <button data-view="simulation" class="nav"><span data-icon="pin"></span>智能选址</button>
+    <button data-view="comparison" class="nav"><span data-icon="chart"></span>方案对比</button>
+  </nav>
+  <button id="methodNav" class="nav method-nav" aria-label="数据与方法" title="数据与方法"><span data-icon="book"></span><span>数据与方法</span></button>
+</header>
+<main id="mainContent">
+  <div hidden><b id="crumb"></b><button id="help">使用说明</button></div><div class="page-heading"><div><h1 id="pageTitle">生活圈总览</h1><p id="pageSubtitle" hidden></p></div><div class="page-actions"><label class="theme-label">外观<select id="theme" aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><fluent-button id="export" appearance="outline"><span data-icon="download"></span> 导出报告</fluent-button></div></div>
+  <!-- 指标区由 app.js 填充，layout.js 会把它移动到地图工作台内部。 -->
+  <div class="metrics" aria-live="polite">
+    <div class="metric"><span>出发点覆盖率 <span class="mini-icon" data-icon="target"></span></span><div><b id="coverage">-</b><small>%</small><em id="covNote">所选设施类别</em></div><div class="metric-track"><i id="coverageTrack"></i></div><p id="coverageExplain"></p></div>
+    <div class="metric"><span>已覆盖出发点 <span class="mini-icon" data-icon="people"></span></span><div><b id="covered">-</b><small>个</small></div><p>共 <span id="totalStudents">-</span> 个出发点 · <span id="uncoveredCount">-</span> 个未覆盖</p><p id="coveredExplain"></p></div>
+    <div class="metric"><span>平均到达时间 <span class="mini-icon" data-icon="clock"></span></span><div><b id="avgTime">-</b><small>分钟</small></div><p id="avgTimeNote">到最近同类设施的最短路网时间</p></div>
+    <div class="metric"><span>出发点均衡度 <span class="mini-icon" data-icon="balance"></span></span><div><b id="fairness">-</b><small id="fairUnit">/ 100</small></div><p>越高表示各出发点的服务便利程度越接近。</p></div>
+  </div>
+  <!-- 地图工作台包含 SVG 地图、图层与缩放工具、出发点选择和分析控制。 -->
+  <section class="workspace" id="workbench" aria-label="地图分析工作台" tabindex="-1">
+    <div class="map-column">
+      <div class="map-head"><div><h2>旗山校区服务地图</h2><p id="mapDescription">医疗设施 · 步行15分钟可达范围</p></div><div class="map-actions"><button id="residentialView" class="map-button">生活区</button><button id="surroundingsView" class="map-button">校外周边</button><button id="campusView" class="map-button">全校</button><button id="expandMap" class="map-button" aria-pressed="false">展开地图</button><button id="layers" class="map-button" aria-pressed="true" aria-label="显示生活圈图层" title="显示或隐藏生活圈图层"><span data-icon="layers"></span><span>生活圈图层</span></button></div></div>
+      <div class="map-canvas" id="mapCanvas"><svg id="map" viewBox="0 0 1000 740" role="group" aria-label="福州大学旗山校区真实边界、校门、路网及设施地图"></svg>
+        <div class="map-note">旗山校区边界 <span class="map-note-detail">/ OSM · WGS84</span></div><div class="map-plan-banner" id="mapPlanBanner" hidden></div>
+        <div class="map-tools"><button id="zoomIn" aria-label="放大地图"><span data-icon="plus"></span></button><button id="zoomOut" aria-label="缩小地图"><span data-icon="minus"></span></button><button id="locate" aria-label="还原地图"><span data-icon="target"></span></button></div>
+        <div class="map-scale">北 ↑ · UTM 50N 距离计算</div>
+        <div id="mapPopup" class="map-popup" hidden></div>
+      </div>
+      <div class="map-legend"><span><i class="legend-boundary"></i>校区边界</span><span><i class="legend-area"></i>15分钟可达路网</span><span><i class="legend-dorm"></i>楼栋 / 校门</span><span><i class="legend-facility"></i>现有设施</span><span><i class="legend-proposed"></i>推荐新增点</span></div>
+      <div class="map-bottom"><span><b id="reachableCount">-</b> 个设施可达</span><span id="selectedDormText">-</span></div>
+    </div>
+    <aside class="sidebar"><div class="controls panel">
+      <div class="panel-head"><h2>生活圈设置</h2><button id="reset" class="text-button"><span data-icon="reset"></span>重置</button></div>
+      <label class="field-label" for="originSearch">查找楼号或生活区</label><input id="originSearch" type="search" placeholder="例如：53、博学苑" autocomplete="off"><p class="field-help" id="originSearchHint"></p><label class="field-label" for="dorm">出发点（生活区楼栋 / 校门）</label><select id="dorm"></select>
+      <label class="field-label">出行方式</label><div class="segmented"><button id="walk" class="selected" aria-pressed="true"><span data-icon="walk"></span>步行</button><button id="bike" aria-pressed="false"><span data-icon="bike"></span>骑行</button></div>
+      <div class="field-label time-label">出行时间 <b>15 <small>分钟</small></b></div>
+      <div class="control-divider" id="settingDivider"></div>
+      <div class="field-label" id="categoryLabel">设施类别 <span class="muted">选择一类进行分析</span></div>
+      <div id="categories" class="categories"></div>
+      <!-- 个性化权重控件由 app.js 生成，确认后才替换单类别分析结果。 -->
+      <details class="preferences" id="preferences"><summary>个性化需求偏好 <span data-icon="chevron"></span></summary><div class="preferences-content">
+      <div class="field-label weight-title">服务需求偏好<button id="defaultWeights" class="text-button">恢复默认</button></div><p class="field-help">与设施类别二选一。应用偏好后按权重排列圈内服务，零权重类别不显示；点击设施类别退出个性化。</p>
+      <div id="weights"></div><p id="weightMessage" class="field-help" role="status">权重自动归一化，合计为100%</p>
+      <button id="recalculate" class="button primary" type="button" style="width:100%;margin-top:8px">重新计算生活圈</button></div></details><div class="personal-score"><span>起点服务指数</span><b id="personalScore">-<small>/100</small></b><div id="personalComment"></div></div>
+    </div>
+<div class="nearby-section"><div class="panel-head"><h2>身边的公共服务</h2><span class="badge">到达时间</span></div><div id="facilityList" class="facility-list"></div><p class="field-help" id="facilityHint"></p>
+      <div class="control-divider"></div>
+      </div><div class="results panel">
+      <!-- 选址入口收集新增数量和首选目标。算法会同时计算三种方案。 -->
+      <div class="simulation-box" id="simulationBox"><div class="simulation-intro"><h3>新增设施选址</h3><p>设定数量与目标，比较三个可行方案。</p></div><div class="simulation-fields">
+        <label class="field-label" for="count">新增设施数量</label><div class="count-control"><button id="minus" aria-label="减少设施数量">−</button><input id="count" type="number" min="1" max="3" value="3" aria-label="新增设施数量"><button id="plus" aria-label="增加设施数量">＋</button><span>个</span></div>
+        <label class="field-label" for="objective">优先考虑</label><select id="objective"><option value="coverage">覆盖更多出发点</option><option value="time">缩短平均出行时间</option><option value="fair">兼顾服务公平性</option></select>
+        </div><fluent-button id="simulate" appearance="accent">运行选址模拟 <span data-icon="arrow"></span></fluent-button>
+      </div>
+    </div>
+  </aside></section>
+  <!-- 方案对比由 app.js 渲染，过程回放入口由 process.js 挂载。 -->
+  <section class="comparison" id="comparisonSection"><div class="section-title"><div><h2>方案对比</h2><p>在相同参数下，对比现状与不同规划目标的模拟结果。</p></div><span class="comparison-state" id="comparisonState">运行模拟后查看完整对比</span></div><div id="comparisonContent" class="comparison-content"><div class="empty-state"><span class="empty-symbol" data-icon="pin"></span><div><h3>还没有模拟方案</h3><p>选择设施类别和新增数量，即可同时比较覆盖、时间与公平性。</p></div><button class="button secondary" id="startSim">开始模拟 →</button></div></div></section>
+  <footer><span><b>15′</b> 大学城生活圈实验室</span><button id="methodFooter" class="text-button">数据与计算方法 ↗</button></footer>
+</main>
+<!-- 集中展示数据来源、投影、接入规则和指标口径。 -->
+<dialog id="methodDialog"><div class="dialog-head"><span>福州大学旗山校区</span><button id="closeDialog" class="icon-button" aria-label="关闭">×</button></div><h2>数据与计算方法</h2>
+<p>研究区域采用用户提供的 OSM 福州大学旗山校区多面边界，面积约2.203平方公里。校门图层有5个点但没有正式门名，按源记录顺序编号。以用户最新校园导览图为楼号和排列依据，地图收录1—64号楼。保留此前详细地图中41栋楼的参考坐标；补充21栋，修正19、64号楼位置。新增及修正坐标以各区已有参考楼栋为锚点，对导览图作分区近似配准，不是实测位置或入口。共69个出发点，未提供人数表，统计按点等权计算，不代表学生人口覆盖。</p>
+<div class="method-grid"><article><h3>真实数据来源</h3><p>福州POI_高等学校_多边形.geojson（OSM relation/12658065）；福州大学校门.shp；福州市路网OSM.geojson；闽侯县_POI_WGS84.geojson。POI已由提供者从GCJ-02近似转换为WGS84，本次不重复纠偏。</p></article>
+<article><h3>范围与路网</h3><p>校区外扩3公里筛选设施、3.2公里截取道路，保留校外服务机会。按共享顶点建立路网，不把所有平面交叉自动连通。基础路网排除高速、主干快速路、施工及禁止步行/私人道路；周边通行情景补回旗山大道112段及东北侧国宾大道29段OSM中心线，并接入路网重新计算，不作为已核实人行道路，仍不接入标有禁止步行、私人、桥梁或隧道的路段；骑行另外排除台阶和禁止骑行路段。采用双向通行估算，未核实门禁、开放时段和骑行单行限制。</p></article>
+<article><h3>距离与接入</h3><p>用UTM 50N（EPSG:32650）米制计算真实线段长度，Dijkstra计算最短路。步行80米/分钟、骑行200米/分钟，阈值15分钟。校门和POI接入最近道路并计入连接距离，POI最大150米；直线接入未核实围墙及入口。不连通点保留为不连通，不虚构道路。整体平均时间在存在不连通时显示“-”。</p></article>
+<article><h3>分类与选址</h3><p>采用餐饮、医院/诊所/药房、运动场馆、购物、文化设施五类，排除名称标记停业的记录。共有1,677个接入设施，其中文化类只有1条，可能存在明显漏采。24个候选点由校内真实道路顶点空间抽样，仅用于教学模拟，未验证土地可建设性。覆盖优先、时间优先、均衡优先按同一组69个出发点比较。</p></article></div>
+<p>楼栋配准：北图使用悦动健身俱乐部与蜜雪冰城两个地标作相似变换；南图使用茶百道、麦当劳、兴福兴超市与筑安商业中心四个地标作仿射变换。地标拟合残差不代表楼栋实际定位精度；楼栋分组依据截图区域，需实地核验。新导览图优先：19号楼位于二区20号楼东侧；64号楼位于四区43号楼东北侧。示意图不按比例，近似配准不能反映真实距离与入口，路线仅作教学估算。楼栋连接最近道路，最长约44.1米，穿墙或出入口条件未核实。</p><p class="method-note">数据缺失不等于现实服务缺失。原基础路网有28个连通分量、113个与校门不连通的POI；当前计算默认包含周边道路补全情景。截图中的绿色交通状态线不作为步行通行证明。需要楼栋实测入口、宿舍人口、完整文化设施和实地通行条件后，才能作学生生活圈的正式结论。</p>
+<p>个人生活圈指数按15分钟内能否到达加权。均衡度采用连续服务得分1/(1+通行分钟/15)，按当前需求权重汇总后计算（1−等权基尼系数）×100。覆盖优先先最大化新增覆盖，再缩短原未覆盖出发点的总时间；时间优先最小化所有出发点总时间；公平优先最小化最远出发点的时间，再提高均衡度。三个目标均枚举全部候选组合，并优先减少不连通情况。没有学生人口数据，按出发点等权计算。</p>
+<p><a href="data-report.json" target="_blank" rel="noopener">查看数据处理报告</a> · <a href="residential-origins.geojson" download>下载楼栋参考点</a> · <a href="campus-boundary.geojson" download>下载校区边界</a> · 地图数据 © OpenStreetMap contributors</p><button class="button primary" id="understood">关闭</button></dialog>
+
+<div class="toast" id="toast" role="status"></div>
+<!-- 加载顺序依次建立布局、图标、GIS 数据、模型和目录，再启动交互和回放。 -->
+<script src="layout.js?v=20261028-exactA"></script><script src="icons.js"></script><script src="fzu-data.js"></script><script src="model.js?v=20261028-process"></script><script src="building-catalog.js"></script><script src="app.js?v=20261029-cleanroads"></script>
+<script src="process.js?v=20261028-process"></script>
+</body></html>
