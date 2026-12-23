@@ -385,15 +385,16 @@
  <article class="m-best">
  <small>${v === top ? B.strategies[c.strategy] + "首选" : "自选对比"} · ${c.arrival} 集合</small>
  <h2>${esc(v.f.name)}</h2>
+ <small>按同时出发估算 · 单位为分钟</small>
  <div class="m-stats">${[
-   ["最远", v.max],
-   ["总计", v.sum],
-   ["时间差", v.gap],
+   ["最晚到达", v.max, "从出发到全员到齐所需的时间"],
+   ["人均用时", v.sum / team.length, "所有成员的出行用时之和除以人数"],
+   ["最长等待", v.gap, "最早到达的成员等到全员到齐所需的时间"],
  ]
-   .map(([a, n]) => `<div><b>${fixed(n)}</b><small>${a} / 分</small></div>`)
+   .map(([a, n, hint]) => `<div title="${hint}"><b>${fixed(n)}</b><small>${a}</small></div>`)
    .join("")}</div>
  </article>
- <div class="m-line"><h3>建议出发时间</h3><small>平均 ${fixed(v.sum / team.length)} 分钟</small></div>
+ <h3>建议出发时间</h3>
  ${team.map((p, i) => `<div class="m-trip" tabindex="0" data-trip="${i}" style="--dot:var(--member-${i})"><div class="m-line"><strong>${letter(i)} · ${esc(p.origin.name)}</strong><span>${p.mode === "bike" ? "骑行" : "步行"} ${fixed(v.times[i])} 分</span><b>${v.departures[i]}</b></div><div><i style="width:${(100 * v.times[i]) / (v.max || 1)}%"></i></div></div>`).join("")}
  <button class="m-primary" id="meShare">分享会合计划 ↗</button>
  <p>${note}</p>
