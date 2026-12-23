@@ -35,6 +35,54 @@
     return odd;
   }
   for (const f of M.facilities) if (inCampus(M.nodes[f.node])) inside.add(f.id);
+  // 起点编号与会合目的地编号独立。沿用原楼栋、校门 ID，旧分享链接仍有效。
+  const categories = {
+    all: "全部点位",
+    building: "楼栋",
+    gate: "校门",
+    ...Object.fromEntries(M.types.map((t) => [t.id, t.name])),
+    plan: "候选点（模拟）",
+  };
+  const origins = [
+    ...M.dorms.map((d) => ({ ...d, detail: d.group })),
+    ...[...M.facilities]
+      .sort((a, b) => Number(inside.has(b.id)) - Number(inside.has(a.id)))
+      .map((f) => ({
+        ...f,
+        id: 1000 + f.id,
+        kind: f.type,
+        detail: [categories[f.type], inside.has(f.id) ? "校内" : "校外", "POI " + f.id].join(" · "),
+      })),
+    ...M.candidates.map((f) => ({
+      ...f,
+      id: 3000 + f.id,
+      kind: "plan",
+      name: f.name + "（模拟）",
+      detail: "校内路网采样 · 非现有设施",
+    })),
+  ];
+  const byId = new Map(origins.map((d) => [d.id, d]));
+  const originById = (id) => byId.get(id);
+  const normalize = (s) => s.normalize("NFKC").replace(/\s/g, "").toLowerCase();
+  const searchIndex = origins.map((d) => ({
+    d,
+    key: normalize(d.name + " " + d.detail + " " + (d.category || "")),
+  }));
+  function searchOrigins(query, kind = "all") {
+    const key = normalize(query);
+    const matches = searchIndex
+      .filter(({ d, key: text }) => (kind === "all" || d.kind === kind) && text.includes(key))
+      .map((item) => item.d);
+    if (!key) return matches;
+    const exact = resolveOrigin(query, matches);
+    return exact ? [exact, ...matches.filter((d) => d !== exact)] : matches;
+  }
+  function resolveOrigin(query, list = origins) {
+    const key = normalize(query);
+    if (!key) return;
+    const matches = list.filter((d) => normalize(d.name) === key || (d.number && String(d.number) === key));
+    if (matches.length === 1) return matches[0];
+  }
   function places(type, scope) {
     if (type === "gate") return gates;
     return M.facilities.filter(
@@ -89,7 +137,7 @@
   function solve(config) {
     const { members, arrival, buffer, type, scope, limit, custom, extra } = config;
     const team = members.map((p) => {
-      const origin = M.dorms[p.id],
+      const origin = originById(p.id),
         speed = M.speed(p.mode),
         ds = M.distancesFrom(origin.node, p.mode);
       const available = p.early ? minutes(arrival) - minutes(p.early) - buffer : Infinity;
@@ -187,6 +235,11 @@
     return hi;
   }
   const api = {
+    origins,
+    categories,
+    originById,
+    searchOrigins,
+    resolveOrigin,
     purposes,
     strategies,
     places,

@@ -38,7 +38,7 @@ window.MeetShare = (() => {
         members: members.map(([id, mode, cap, early]) => {
           if (
             !Number.isInteger(id) ||
-            !CampusModel.dorms[id] ||
+            !B.originById(id) ||
             !["walk", "bike"].includes(mode) ||
             !validLimit(cap) ||
             (early !== "" && !validTime(early))
@@ -75,7 +75,7 @@ window.MeetShare = (() => {
  <p id="msNote"></p><canvas id="msCard" width="780" aria-label="邀请卡片预览"></canvas>
  <textarea readonly id="msText" aria-label="邀请内容"></textarea>
  <div class="m-line"><button id="msCopy">复制安排</button><button id="msPNG" class="m-primary">下载 PNG</button></div>
- <div id="msURL" hidden><p>完整链接含出发楼栋及时间限制，仅分享给同行者。</p><input id="msLink" readonly aria-label="完整方案链接"><button id="msCopyLink">复制方案链接</button></div>`;
+ <div id="msURL" hidden><p>完整链接含出发点及时间限制，仅分享给同行者。</p><input id="msLink" readonly aria-label="完整方案链接"><button id="msCopyLink">复制方案链接</button></div>`;
     document.body.append(dialog);
     dialog.onclose = () => dialog.remove();
     $("msClose").onclick = () => dialog.close();

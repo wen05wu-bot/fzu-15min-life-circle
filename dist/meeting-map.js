@@ -17,6 +17,7 @@ window.MeetMap = function (canvas, overlay, onPick) {
     elapsed = 0,
     focus = -1,
     picking = false,
+    pickList = M.dorms,
     drag,
     frame,
     phase = Infinity;
@@ -38,7 +39,7 @@ window.MeetMap = function (canvas, overlay, onPick) {
     if (!r || !canvas.clientWidth) return;
     if (exporting !== true) size();
     const pts = r.team.map((p) => node(p.origin.node));
-    if (picking) pts.push(...M.dorms.map((d) => node(d.node)));
+    if (picking) pts.splice(0, pts.length, ...pickList.map((d) => node(d.node)));
     else if (layer === "route" && selected) pts.push(...paths.flat());
     else pts.push(...r.rows.map((v) => node(v.f.node)), ...M.dorms.map((d) => node(d.node)));
     const xs = pts.map((n) => n.x),
@@ -198,11 +199,24 @@ window.MeetMap = function (canvas, overlay, onPick) {
         if (paths[focus]) stroke(paths[focus], colors[focus], 5);
       }
     }
-    for (const d of M.dorms) {
+    for (const d of picking ? pickList : M.dorms) {
       const [x, y] = xy(node(d.node));
       if (!picking && k < 1.6) continue;
-      if (picking) dot(ctx, x, y, "#246874", 11, d.number ? String(d.number) : "门" + (d.id + 1));
-      else {
+      if (picking) {
+        if (x < 0 || x > w || y < 0 || y > h) continue;
+        if (d.kind === "building" || d.kind === "gate")
+          dot(ctx, x, y, "#246874", 11, d.number ? String(d.number) : "门" + (d.id + 1));
+        else {
+          dot(ctx, x, y, d.kind === "plan" ? "#8054ba" : "#007b72", k < 1 ? 4 : 6);
+          if (k >= 4 || pickList.length <= 15) {
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = bg;
+            ctx.strokeText(d.name, x, y - 15);
+            ctx.fillStyle = ink;
+            ctx.fillText(d.name, x, y - 15);
+          }
+        }
+      } else {
         ctx.lineWidth = 3;
         ctx.strokeStyle = bg;
         ctx.strokeText(d.number || d.name, x, y);
@@ -211,15 +225,25 @@ window.MeetMap = function (canvas, overlay, onPick) {
       }
     }
     if (!picking) {
+      const mark = selected?.max <= phase ? selected : r.choices.fair[0];
       const counts = new Map();
       r.team.forEach((p, i) => {
         const id = p.origin.node,
           [x, y] = xy(node(id)),
           offset = counts.get(id) || 0;
-        dot(ctx, x + offset * 21, y, colors[i], 12, String.fromCharCode(65 + i));
+        const count = r.team.filter((t) => t.origin.node === id).length;
+        const angle = (2 * Math.PI * offset) / count - Math.PI / 2;
+        const radius = count > 1 || mark?.f.node === id ? Math.max(30, count * 4) : 0;
+        dot(
+          ctx,
+          x + radius * Math.cos(angle),
+          y + radius * Math.sin(angle),
+          colors[i],
+          12,
+          String.fromCharCode(65 + i),
+        );
         counts.set(id, offset + 1);
       });
-      const mark = selected?.max <= phase ? selected : r.choices.fair[0];
       if (mark && mark.max <= phase) {
         const [x, y] = xy(node(mark.f.node));
         dot(ctx, x, y, "#a45904", 14, "★");
@@ -277,9 +301,24 @@ window.MeetMap = function (canvas, overlay, onPick) {
     const tap = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6;
     drag = null;
     if (!tap) return;
+    if (picking) {
+      const hits = pickList
+        .map((d) => {
+          const [x, y] = xy(node(d.node));
+          return { d, dist: Math.hypot(x - e.offsetX, y - e.offsetY) };
+        })
+        .filter((v) => v.dist < 16)
+        .sort((a, b) => a.dist - b.dist);
+      if (hits.length)
+        onPick(
+          hits[0].d.id,
+          hits.map((v) => v.d),
+        );
+      return;
+    }
     let hit = null,
       best = 16;
-    for (const f of picking ? M.dorms : r.rows.filter((v) => v.max <= phase).map((v) => v.f)) {
+    for (const f of r.rows.filter((v) => v.max <= phase).map((v) => v.f)) {
       const [x, y] = xy(node(f.node)),
         dist = Math.hypot(x - e.offsetX, y - e.offsetY);
       if (dist < best) {
@@ -316,7 +355,12 @@ window.MeetMap = function (canvas, overlay, onPick) {
     move,
     draw,
     snapshot,
+    filterOrigins(kind) {
+      pickList = kind === "base" ? M.dorms : B.searchOrigins("", kind);
+      fit();
+    },
     show(result, row, mode, pick) {
+      pickList = M.dorms;
       r = result;
       selected = row;
       layer = mode;

@@ -13,6 +13,32 @@ const c = {
   buffer: 0,
   extra: 20,
 };
+// 检查起点目录、重名处理与分享编号兼容性。
+assert.equal(B.origins.length, 1770);
+assert.equal(new Set(B.origins.map((d) => d.id)).size, B.origins.length);
+for (const d of B.origins) {
+  assert.ok(M.nodes[d.node]);
+  assert.equal(B.originById(d.id).node, d.node);
+}
+for (const d of M.dorms) assert.equal(B.originById(d.id).name, d.name);
+assert.equal(B.searchOrigins("", "plan").length, 24);
+assert.equal(B.searchOrigins("", "commerce").length, 443);
+assert.equal(B.resolveOrigin("１９").id, 23);
+const repeated = M.facilities.find((f) => M.facilities.some((g) => g.name === f.name && g.id !== f.id));
+assert.equal(B.resolveOrigin(repeated.name), undefined);
+assert.ok(B.searchOrigins(repeated.name).length >= 2);
+const mixed = B.solve({
+  ...c,
+  members: [1392, 2259, 5].map((id, i) => ({ id, mode: i ? "walk" : "bike" })),
+});
+assert.equal(mixed.team[0].origin.node, M.facilities[392].node);
+assert.equal(mixed.rows.find((v) => v.f.id === 1259).times[1], 0);
+for (const p of mixed.team) {
+  const end = mixed.choices.fair[0].f.node;
+  const route = B.route(p, end);
+  assert.equal(route[0].id, p.origin.node);
+  assert.equal(route.at(-1).time, M.distance(p.origin.node, end, p.mode) / p.speed);
+}
 const result = B.solve(c);
 assert.equal(result.rows.length, 18);
 assert.equal(result.choices.fair[0].f.name, "猪角·猪脚饭大王");

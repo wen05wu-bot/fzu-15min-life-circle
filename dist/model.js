@@ -62,6 +62,8 @@
         }
       }
     }
+    // 多人会合允许从全部 POI 出发，限制缓存，避免连续换点时累积数百 MB。
+    if (cache.size >= 192) cache.delete(cache.keys().next().value);
     cache.set(key, d);
     return d;
   }

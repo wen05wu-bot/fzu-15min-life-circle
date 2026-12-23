@@ -72,12 +72,29 @@
  <div id="meStrategyHint"></div>
  <div id="meOutput"></div>
 </section>`;
-  const map = MeetMap($("meetCanvas"), $("meetDots"), (id) => {
+  function pointButtons(list) {
+    return list
+      .map(
+        (d) =>
+          `<button type="button" data-origin="${d.id}"><b>${esc(d.name)}</b><small>${esc(d.detail)}</small></button>`,
+      )
+      .join("");
+  }
+  function setOrigin(i, id) {
+    c.members[i].id = id;
+    picking = -1;
+    teamUI();
+    compute();
+  }
+  const map = MeetMap($("meetCanvas"), $("meetDots"), (id, hits) => {
     if (picking >= 0) {
-      c.members[picking].id = id;
-      picking = -1;
-      teamUI();
-      compute();
+      if (hits.length === 1 && id < 1000) {
+        setOrigin(picking, id);
+        return;
+      }
+      const list = $("meHits");
+      list.innerHTML = pointButtons(hits);
+      list.scrollTop = 0;
     } else choose(id);
   });
   function active(attr, val) {
@@ -96,6 +113,7 @@
     compute(c.selected);
   }
   function teamUI() {
+    chooser = null;
     $("meCount").textContent = c.members.length + " / 8";
     $("meBudget").hidden = c.custom;
     $("meAdd").disabled = c.members.length >= 8;
@@ -104,40 +122,139 @@
         .map(
           (p, i) => `<div class="m-person" data-i="${i}">
  <div class="m-line"><button style="--dot:${map.colors[i]}" class="m-initial" data-pick="${i}" title="从地图选择${letter(i)}的起点" aria-label="地图选点 ${letter(i)}">${letter(i)}</button>
- <input list="meOrigins" data-key="id" aria-label="${letter(i)}的起点" value="${M.dorms[p.id].name}" autocomplete="off">
+ <input data-key="id" type="search" placeholder="搜索点位" aria-label="${letter(i)}的起点" value="${esc(B.originById(p.id).name)}" title="${esc(B.originById(p.id).name + " · " + B.originById(p.id).detail)}" autocomplete="off">
  <select data-key="mode" aria-label="${letter(i)}的方式">${options({ walk: "步行", bike: "骑行" }, p.mode)}</select>
  <button data-remove="${i}" aria-label="移除${letter(i)}" ${c.members.length <= 2 ? "disabled" : ""}>×</button></div>
+ ${p.id >= 1000 ? `<small class="m-origin-summary">${esc(B.originById(p.id).name)} · ${esc(B.originById(p.id).detail)}</small>` : ""}
  ${c.custom ? `<div class="m-line m-pair"><label>上限 / 分钟<input data-key="limit" type="number" min="1" max="120" step=".1" value="${p.limit}"></label><label>最早出发<input data-key="early" type="time" value="${p.early}"></label></div>` : ""}</div>`,
         )
-        .join("") +
-      `<datalist id="meOrigins">${M.dorms.map((d) => `<option value="${d.name}">${d.group}</option>`).join("")}</datalist><small>输入楼号搜索，或点彩色字母在地图选点</small>`;
+        .join("") + `<small>搜索楼号、校门或设施，点彩色字母在地图选点</small>`;
   }
-  $("meTeam").onfocusin = (e) => {
-    if (e.target.dataset.key === "id") e.target.select();
+  let chooser;
+  function closePicker() {
+    if (!chooser) return;
+    const { input, index, box } = chooser;
+    chooser = null;
+    input.value = B.originById(c.members[index].id).name;
+    box.remove();
+  }
+  function openPicker(input) {
+    if (chooser?.input === input) return;
+    closePicker();
+    const person = input.closest(".m-person"),
+      index = +person.dataset.i;
+    const box = document.createElement("div");
+    box.className = "m-search-panel";
+    box.innerHTML = `<div class="m-line"><select aria-label="起点类别">${options(B.categories, "all")}</select><small aria-live="polite"></small><button type="button" aria-label="关闭起点列表">收起</button></div><div class="m-point-list"></div>`;
+    person.firstElementChild.after(box);
+    const filter = box.querySelector("select"),
+      list = box.querySelector(".m-point-list");
+    let query = "",
+      matches = [],
+      count = 0;
+    function page() {
+      list.insertAdjacentHTML("beforeend", pointButtons(matches.slice(count, count + 50)));
+      count += 50;
+    }
+    function render() {
+      matches = B.searchOrigins(query, filter.value);
+      count = 0;
+      box.querySelector("small").textContent = matches.length + " 个";
+      list.innerHTML = matches.length ? "" : "<p>没有匹配的点位，请换个关键词或类别。</p>";
+      list.scrollTop = 0;
+      page();
+    }
+    function select(d) {
+      closePicker();
+      setOrigin(index, d.id);
+    }
+    list.onscroll = () => {
+      if (count < matches.length && list.scrollTop + list.clientHeight >= list.scrollHeight - 50) page();
+    };
+    filter.onchange = () => {
+      render();
+      input.focus();
+      input.select();
+    };
+    box.querySelector("button").onclick = closePicker;
+    list.onclick = (e) => {
+      const b = e.target.closest("[data-origin]");
+      if (b) select(B.originById(+b.dataset.origin));
+    };
+    chooser = {
+      index,
+      input,
+      box,
+      search() {
+        query = input.value;
+        render();
+      },
+      commit() {
+        const d = B.resolveOrigin(query, matches) || (matches.length === 1 ? matches[0] : null);
+        if (d) select(d);
+        else list.querySelector("button")?.focus();
+      },
+    };
+    input.value = "";
+    render();
+  }
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (chooser && e.target !== chooser.input && !chooser.box.contains(e.target)) closePicker();
+    },
+    true,
+  );
+  $("meTeam").addEventListener("focusin", (e) => {
+    if (e.target.dataset.key === "id") openPicker(e.target);
+    else if (chooser && !chooser.box.contains(e.target) && e.target.matches(":focus-visible"))
+      closePicker();
+  });
+  $("meTeam").oninput = (e) => {
+    if (e.target === chooser?.input) chooser.search();
+  };
+  $("meTeam").onkeydown = (e) => {
+    if (!chooser || e.isComposing) return;
+    if (e.key === "Escape") {
+      closePicker();
+      e.preventDefault();
+    } else if (e.target === chooser.input && e.key === "Enter") {
+      e.preventDefault();
+      chooser.commit();
+    } else if (e.target === chooser.input && e.key === "ArrowDown") {
+      e.preventDefault();
+      chooser.box.querySelector("[data-origin]")?.focus();
+    } else if (e.target === chooser.input && e.key === "Tab") {
+      const d = B.resolveOrigin(
+        e.target.value,
+        B.searchOrigins(e.target.value, chooser.box.querySelector("select").value),
+      );
+      if (d) {
+        e.preventDefault();
+        const i = chooser.index;
+        closePicker();
+        setOrigin(i, d.id);
+        $("meTeam").querySelectorAll("[data-key=mode]")[i].focus();
+      }
+    }
   };
   $("meTeam").onchange = (e) => {
     const field = e.target,
       key = field.dataset.key;
     if (!key) return;
     const p = c.members[+field.closest("[data-i]").dataset.i];
-    if (key === "id") {
-      const d = M.dorms.find(
-        (d) => d.name === field.value.trim() || (d.number && String(d.number) === field.value.trim()),
-      );
-      if (!d) {
-        field.value = M.dorms[p.id].name;
-        toast("请选择 1–64 号楼或校门");
-        return;
-      }
-      p.id = d.id;
-      field.value = d.name;
-    } else if (key === "limit") {
+    if (key === "id") return;
+    if (key === "limit") {
       p.limit = Math.max(1, Math.min(120, Math.round(+field.value * 10) / 10));
       field.value = p.limit;
     } else p[key] = field.value;
     compute();
   };
   $("meTeam").onclick = (e) => {
+    if (e.target.dataset.key === "id") {
+      openPicker(e.target);
+      chooser.box.scrollIntoView({ block: "nearest" });
+    }
     const { pick, remove } = e.target.dataset;
     if (remove != null) {
       c.members.splice(+remove, 1);
@@ -277,7 +394,7 @@
    .join("")}</div>
  </article>
  <div class="m-line"><h3>建议出发时间</h3><small>平均 ${fixed(v.sum / team.length)} 分钟</small></div>
- ${team.map((p, i) => `<div class="m-trip" tabindex="0" data-trip="${i}" style="--dot:${map.colors[i]}"><div class="m-line"><strong>${letter(i)} · ${p.origin.name}</strong><span>${p.mode === "bike" ? "骑行" : "步行"} ${fixed(v.times[i])} 分</span><b>${v.departures[i]}</b></div><div><i style="width:${(100 * v.times[i]) / (v.max || 1)}%"></i></div></div>`).join("")}
+ ${team.map((p, i) => `<div class="m-trip" tabindex="0" data-trip="${i}" style="--dot:${map.colors[i]}"><div class="m-line"><strong>${letter(i)} · ${esc(p.origin.name)}</strong><span>${p.mode === "bike" ? "骑行" : "步行"} ${fixed(v.times[i])} 分</span><b>${v.departures[i]}</b></div><div><i style="width:${(100 * v.times[i]) / (v.max || 1)}%"></i></div></div>`).join("")}
  <button class="m-primary" id="meShare">分享会合计划 ↗</button>
  <p>${note}</p>
  <h3>推荐地点</h3>
@@ -367,7 +484,7 @@
         (paths.some((path) => path.some((n) => n.assumed)) ? "含补全道路。" : "") +
         "路线含近似接入线，请确认门禁和营业情况。";
     $("meMapNote").innerHTML = pick
-      ? `点击楼号设置 ${letter(picking)} 的起点 <button id="meCancel">取消</button>`
+      ? `${letter(picking)} 起点 <select id="mePickType" aria-label="地图起点类别">${options({ base: "楼栋与校门", ...B.categories }, "base")}</select> <button id="meCancel">取消</button><div class="m-point-list" id="meHits"></div>`
       : current
         ? "★ " + esc(current.f.name)
         : "尝试调整筛选条件";
@@ -375,10 +492,20 @@
       $("meMapNote").innerHTML =
         '查看个人范围 <select aria-label="选择成员" id="meWho">' +
         result.team
-          .map((p, i) => `<option value="${i}">${letter(i)} · ${p.origin.name}</option>`)
+          .map((p, i) => `<option value="${i}">${letter(i)} · ${esc(p.origin.name)}</option>`)
           .join("") +
         "</select>";
       $("meWho").onchange = (e) => map.personal(+e.target.value);
+    }
+    if (pick) {
+      $("mePickType").onchange = (e) => {
+        $("meHits").replaceChildren();
+        map.filterOrigins(e.target.value);
+      };
+      $("meHits").onclick = (e) => {
+        const b = e.target.closest("[data-origin]");
+        if (b) setOrigin(picking, +b.dataset.origin);
+      };
     }
     if (pick)
       $("meCancel").onclick = () => {
@@ -386,7 +513,7 @@
         showMap();
       };
     $("meLegend").textContent = pick
-      ? "滚轮放大，拖动地图"
+      ? "切换类别后点击地图标记选点"
       : {
           personal: "彩色路段 · 个人可达　圆点 · 共同地点",
           route: "● 可选地点 · 点选对比　★ 会合点",
@@ -484,6 +611,7 @@
   $("meIn").onclick = () => map.zoom(1.4);
   $("meOut").onclick = () => map.zoom(1 / 1.4);
   function view() {
+    closePicker();
     if (state.view !== "meeting") {
       stop();
       return;
