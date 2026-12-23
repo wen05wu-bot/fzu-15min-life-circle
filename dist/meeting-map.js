@@ -2,8 +2,9 @@
 window.MeetMap = function (canvas, overlay, onPick) {
   const M = CampusModel,
     B = MeetModel;
-  // 共享成员色用于地图、时间条、成员标记及分享图。
-  const colors = ["#426B89", "#A45C49", "#48765F", "#776193", "#926B32", "#38747B", "#965674", "#5B608D"];
+  // 路线和分享文字保留原色。成员圆标与时间条独立跟随界面主题。
+  const colors = ["#2266ce", "#c05413", "#8550c6", "#00826c", "#bd306b", "#664331", "#536415", "#4146ac"];
+  let badges, badgeInk;
   const roads = M.edges.filter((e) => !e.connector);
   let cx = 500,
     cy = 370,
@@ -65,7 +66,7 @@ window.MeetMap = function (canvas, overlay, onPick) {
     ctx.stroke();
     ctx.setLineDash([]);
   }
-  function dot(c, x, y, color, rad, text = "", border = "#fff") {
+  function dot(c, x, y, color, rad, text = "", border = "#fff", textColor = "#fff") {
     c.beginPath();
     c.arc(x, y, rad, 0, 2 * Math.PI);
     c.fillStyle = color;
@@ -77,12 +78,15 @@ window.MeetMap = function (canvas, overlay, onPick) {
       c.font = "bold " + (text.length > 1 ? 10 : 13) + "px Arial";
       c.textAlign = "center";
       c.textBaseline = "middle";
-      c.fillStyle = "#fff";
+      c.fillStyle = textColor;
       c.fillText(text, x, y + 0.5);
     }
   }
   function draw() {
     if (!r || !canvas.clientWidth) return;
+    const theme = getComputedStyle(canvas);
+    badges = colors.map((_, i) => theme.getPropertyValue("--member-" + i).trim());
+    badgeInk = theme.getPropertyValue("--member-ink").trim();
     const dark = document.documentElement.dataset.theme === "dark";
     const bg = dark ? "#20353d" : "#f4f7f5",
       ink = dark ? "#ddebec" : "#425f67";
@@ -222,9 +226,11 @@ window.MeetMap = function (canvas, overlay, onPick) {
           ctx,
           x + radius * Math.cos(angle),
           y + radius * Math.sin(angle),
-          colors[i],
+          badges[i],
           12,
           String.fromCharCode(65 + i),
+          bg,
+          badgeInk,
         );
         counts.set(id, offset + 1);
       });
@@ -248,9 +254,11 @@ window.MeetMap = function (canvas, overlay, onPick) {
       dot(
         anim,
         ...xy({ x: a.x + (b.x - a.x) * q, y: a.y + (b.y - a.y) * q }),
-        colors[i],
+        badges[i],
         9,
         String.fromCharCode(65 + i),
+        badgeInk,
+        badgeInk,
       );
     });
   }

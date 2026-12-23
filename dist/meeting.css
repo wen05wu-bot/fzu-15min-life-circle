@@ -145,11 +145,34 @@
 .m-person .m-line {
   gap: 5px;
 }
+/* 仅成员圆标和时间条使用这组颜色。 */
+#meet {
+  --member-ink: #183b44;
+  --member-0: #94bbd5;
+  --member-1: #dfb89f;
+  --member-2: #b9b0d5;
+  --member-3: #84c2b4;
+  --member-4: #d7a5b7;
+  --member-5: #c3ab95;
+  --member-6: #b6c793;
+  --member-7: #9faed1;
+}
+:root[data-theme="dark"] #meet {
+  --member-ink: #142e37;
+  --member-0: #87b3cd;
+  --member-1: #d1a78e;
+  --member-2: #b1a4cb;
+  --member-3: #7ab6ab;
+  --member-4: #c699ab;
+  --member-5: #b8a18b;
+  --member-6: #abba8d;
+  --member-7: #97a7cb;
+}
 .meet-ui .m-initial,
 .meet-ui .m-initial:not(:disabled):hover {
   border-radius: 50%;
   background: var(--dot);
-  color: white;
+  color: var(--member-ink);
   padding: 0;
   width: 26px;
   height: 26px;

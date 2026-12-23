@@ -121,7 +121,7 @@
       c.members
         .map(
           (p, i) => `<div class="m-person" data-i="${i}">
- <div class="m-line"><button style="--dot:${map.colors[i]}" class="m-initial" data-pick="${i}" title="从地图选择${letter(i)}的起点" aria-label="地图选点 ${letter(i)}">${letter(i)}</button>
+ <div class="m-line"><button style="--dot:var(--member-${i})" class="m-initial" data-pick="${i}" title="从地图选择${letter(i)}的起点" aria-label="地图选点 ${letter(i)}">${letter(i)}</button>
  <input data-key="id" type="search" placeholder="搜索点位" aria-label="${letter(i)}的起点" value="${esc(B.originById(p.id).name)}" title="${esc(B.originById(p.id).name + " · " + B.originById(p.id).detail)}" autocomplete="off">
  <select data-key="mode" aria-label="${letter(i)}的方式">${options({ walk: "步行", bike: "骑行" }, p.mode)}</select>
  <button data-remove="${i}" aria-label="移除${letter(i)}" ${c.members.length <= 2 ? "disabled" : ""}>×</button></div>
@@ -394,7 +394,7 @@
    .join("")}</div>
  </article>
  <div class="m-line"><h3>建议出发时间</h3><small>平均 ${fixed(v.sum / team.length)} 分钟</small></div>
- ${team.map((p, i) => `<div class="m-trip" tabindex="0" data-trip="${i}" style="--dot:${map.colors[i]}"><div class="m-line"><strong>${letter(i)} · ${esc(p.origin.name)}</strong><span>${p.mode === "bike" ? "骑行" : "步行"} ${fixed(v.times[i])} 分</span><b>${v.departures[i]}</b></div><div><i style="width:${(100 * v.times[i]) / (v.max || 1)}%"></i></div></div>`).join("")}
+ ${team.map((p, i) => `<div class="m-trip" tabindex="0" data-trip="${i}" style="--dot:var(--member-${i})"><div class="m-line"><strong>${letter(i)} · ${esc(p.origin.name)}</strong><span>${p.mode === "bike" ? "骑行" : "步行"} ${fixed(v.times[i])} 分</span><b>${v.departures[i]}</b></div><div><i style="width:${(100 * v.times[i]) / (v.max || 1)}%"></i></div></div>`).join("")}
  <button class="m-primary" id="meShare">分享会合计划 ↗</button>
  <p>${note}</p>
  <h3>推荐地点</h3>
