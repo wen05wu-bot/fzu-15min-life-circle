@@ -440,26 +440,39 @@ $("zoomOut").onclick = () => {
   applyViewport();
 };
 $("locate").onclick = focusResidential;
-/* 拖动时将屏幕像素位移换算成 SVG 坐标。达到位移阈值后，将操作视为拖动。 */
+/* 从地名或标记按下时仍允许拖图，超过 4 个屏幕像素后不再触发选点。 */
 let drag = null;
 $("map").addEventListener("pointerdown", (e) => {
-  if (e.target.closest(".map-marker")) return;
-  const matrix = $("map").getScreenCTM();
-  drag = { x: e.clientX, y: e.clientY, px: state.panX, py: state.panY, scale: matrix.a, moved: false };
-  $("map").setPointerCapture(e.pointerId);
+  if (!e.isPrimary || e.button !== 0) return;
+  e.preventDefault();
+  const map = $("map");
+  drag = {
+    id: e.pointerId, x: e.clientX, y: e.clientY,
+    px: state.panX, py: state.panY, scale: map.getScreenCTM().a, moved: false
+  };
+  // 点击时保留标记为事件目标，平移时再由地图接管。
+  (e.target.closest(".map-marker") || map).setPointerCapture(e.pointerId);
 });
 $("map").addEventListener("pointermove", (e) => {
-  if (!drag || e.buttons === 0) return;
-  const dx = (e.clientX - drag.x) / drag.scale, dy = (e.clientY - drag.y) / drag.scale;
-  if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
-  state.panX = Math.max(-350, Math.min(350, drag.px - dx));
-  state.panY = Math.max(-260, Math.min(260, drag.py - dy));
+  if (drag?.id !== e.pointerId || !e.buttons) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.moved) {
+    if (Math.hypot(dx, dy) <= 4) return;
+    drag.moved = true;
+    $("map").setPointerCapture(e.pointerId);
+  }
+  state.panX = Math.max(-350, Math.min(350, drag.px - dx / drag.scale));
+  state.panY = Math.max(-260, Math.min(260, drag.py - dy / drag.scale));
   applyViewport();
 });
-$("map").addEventListener("pointerup", () => {
-  setTimeout(() => drag = null, 0);
+$("map").addEventListener("pointerup", (e) => {
+  if (drag?.id !== e.pointerId) return;
+  const finished = drag;
+  setTimeout(() => { if (drag === finished) drag = null; }, 0);
 });
-$("map").addEventListener("pointercancel", () => drag = null);
+$("map").addEventListener("pointercancel", (e) => {
+  if (drag?.id === e.pointerId) drag = null;
+});
 /* 报告包含当前参数、权重、方案指标和逐出发点结果。 */
 $("export").onclick = () => {
   if (!M.normalize(state.weights)) {

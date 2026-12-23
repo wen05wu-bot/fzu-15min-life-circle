@@ -21,3 +21,9 @@
   background: #2b455a;
   border-color: #4d6d86;
 }
+
+/* 拖动地图时，禁止浏览器选中 SVG 标注，面板和弹窗文字仍可复制。 */
+#map, #map text {
+  -webkit-user-select: none;
+  user-select: none;
+}
