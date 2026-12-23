@@ -308,12 +308,6 @@
   left: 12px;
   pointer-events: none;
 }
-.m-heat {
-  background: linear-gradient(to right, #10855a, #73ad40, #dfaa18, #ee7628, #c8404e);
-  height: 6px;
-  border-radius: 3px;
-  display: block;
-}
 .m-zoom {
   right: 12px;
   bottom: 55px;

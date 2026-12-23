@@ -2,8 +2,8 @@
 window.MeetMap = function (canvas, overlay, onPick) {
   const M = CampusModel,
     B = MeetModel;
-  const colors = ["#2266ce", "#c05413", "#8550c6", "#00826c", "#bd306b", "#664331", "#536415", "#4146ac"];
-  const heat = ["#10855a", "#73ad40", "#dfaa18", "#ee7628", "#c8404e"];
+  // 共享成员色用于地图、时间条、成员标记及分享图。
+  const colors = ["#426B89", "#A45C49", "#48765F", "#776193", "#926B32", "#38747B", "#965674", "#5B608D"];
   const roads = M.edges.filter((e) => !e.connector);
   let cx = 500,
     cy = 370,
@@ -111,7 +111,7 @@ window.MeetMap = function (canvas, overlay, onPick) {
     polygons(M.data.boundary, dark ? "#284751" : "#e1eff0", dark ? "#729298" : "#80a7ae");
     ctx.setLineDash([]);
     const base = new Path2D(),
-      levels = Array.from({ length: Math.max(5, r.team.length) }, () => new Path2D());
+      levels = Array.from({ length: r.team.length }, () => new Path2D());
     for (const e of roads) {
       const [ax, ay] = xy(node(e.a)),
         [bx, by] = xy(node(e.b));
@@ -124,21 +124,7 @@ window.MeetMap = function (canvas, overlay, onPick) {
         levels[i].moveTo(ax + a * (bx - ax), ay + a * (by - ay));
         levels[i].lineTo(ax + b * (bx - ax), ay + b * (by - ay));
       };
-      if (layer === "heat") {
-        if (!e.bike && r.team.some((p) => p.mode === "bike")) continue;
-        // 以约 8 个屏幕像素分段，在每段中点计算全员最晚到达时间。
-        const count = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 8));
-        for (let j = 0; j < count; j++) {
-          const f = (j + 0.5) / count,
-            t = Math.max(
-              ...r.team.map(
-                (p) => Math.min(p.ds[e.a] + e.meters * f, p.ds[e.b] + e.meters * (1 - f)) / p.speed,
-              ),
-            );
-          if (isFinite(t))
-            segment(j / count, (j + 1) / count, Math.min(4, Math.max(0, Math.ceil(t / 5) - 1)));
-        }
-      } else if (layer === "personal") {
+      if (layer === "personal") {
         const who = focus < 0 ? 0 : focus;
         B.intervals(e, [r.team[who]], phase, (a, b) => segment(a, b, who));
       } else
@@ -156,11 +142,9 @@ window.MeetMap = function (canvas, overlay, onPick) {
       ctx.strokeStyle =
         layer === "personal"
           ? colors[i]
-          : layer === "heat"
-            ? heat[i]
-            : i + 1 === r.team.length
-              ? "#008478"
-              : "hsl(205 65% " + (83 - (40 * (i + 1)) / r.team.length) + "%)";
+          : i + 1 === r.team.length
+            ? "#008478"
+            : "hsl(205 65% " + (83 - (40 * (i + 1)) / r.team.length) + "%)";
       ctx.lineWidth = 3.4;
       ctx.stroke(path);
     });
