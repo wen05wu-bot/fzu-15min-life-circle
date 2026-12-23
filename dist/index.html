@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <!-- 样式加载顺序决定优先级。最后一层负责界面尺寸和按钮的微调。 -->
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="探索大学城15分钟生活圈，评价公共设施可达性，模拟更公平的新增设施方案。"><title>福州大学旗山校区 · 15分钟生活圈</title><link rel="icon" type="image/svg+xml" href="favicon.svg"><meta name="theme-color" content="#f5f5ef"><meta property="og:title" content="福州大学旗山校区 · 15分钟生活圈"><meta property="og:description" content="大学城公共服务可达性评价与选址模拟"><link rel="stylesheet" href="workbench.css?v=20261028-exactA"><script defer src="fluent.js"></script><link rel="stylesheet" href="immersive.css?v=20261028-narrowleft"><link rel="stylesheet" href="process.css?v=20261028-process"><link rel="stylesheet" href="approved-design.css?v=20261101-final"><link rel="stylesheet" href="interface-polish.css?v=20261101-recalculate"></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="探索大学城15分钟生活圈，评价公共设施可达性，模拟更公平的新增设施方案。"><title>福州大学旗山校区 · 15分钟生活圈</title><link rel="icon" type="image/svg+xml" href="favicon.svg"><meta name="theme-color" content="#f5f5ef"><meta property="og:title" content="福州大学旗山校区 · 15分钟生活圈"><meta property="og:description" content="大学城公共服务可达性评价与选址模拟"><link rel="stylesheet" href="workbench.css?v=20261028-exactA"><script defer src="fluent.js"></script><link rel="stylesheet" href="immersive.css?v=20261028-narrowleft"><link rel="stylesheet" href="process.css?v=20261028-process"><link rel="stylesheet" href="approved-design.css?v=20261101-final"><link rel="stylesheet" href="interface-polish.css?v=20261101-recalculate"><link rel="stylesheet" href="meeting.css"></head>
 <body class="immersive-atlas"><a href="#workbench" class="skip-link">跳到地图分析工作台</a>
 <!-- 顶部导航切换工作台视图。data-view 的取值与 app.js 中的视图名对应。 -->
 <header class="site-header">
@@ -9,11 +9,13 @@
   <nav aria-label="主导航" class="site-nav">
     <button data-view="overview" class="nav active" aria-current="page"><span data-icon="map"></span>生活圈总览</button>
     <button data-view="personal" class="nav"><span data-icon="target"></span>我的生活圈</button>
+    <button data-view="meeting" class="nav"><span data-icon="people"></span>多人会合</button>
     <button data-view="simulation" class="nav"><span data-icon="pin"></span>智能选址</button>
     <button data-view="comparison" class="nav"><span data-icon="chart"></span>方案对比</button>
   </nav>
   <button id="methodNav" class="nav method-nav" aria-label="数据与方法" title="数据与方法"><span data-icon="book"></span><span>数据与方法</span></button>
 </header>
+<main id="meet" aria-label="多人会合" hidden></main>
 <main id="mainContent">
   <div hidden><b id="crumb"></b><button id="help">使用说明</button></div><div class="page-heading"><div><h1 id="pageTitle">生活圈总览</h1><p id="pageSubtitle" hidden></p></div><div class="page-actions"><label class="theme-label">外观<select id="theme" aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><fluent-button id="export" appearance="outline"><span data-icon="download"></span> 导出报告</fluent-button></div></div>
   <!-- 指标区由 app.js 填充，layout.js 会把它移动到地图工作台内部。 -->
@@ -78,6 +80,11 @@
 
 <div class="toast" id="toast" role="status"></div>
 <!-- 加载顺序依次建立布局、图标、GIS 数据、模型和目录，再启动交互和回放。 -->
-<script src="layout.js?v=20261028-exactA"></script><script src="icons.js"></script><script src="fzu-data.js"></script><script src="model.js?v=20261028-process"></script><script src="building-catalog.js"></script><script src="app.js?v=20261029-cleanroads"></script>
+<script src="layout.js?v=20261028-exactA"></script><script src="icons.js"></script><script src="fzu-data.js"></script><script src="model.js?v=20261028-process"></script><script src="building-catalog.js"></script><script src="app.js?v=meet1"></script>
 <script src="process.js?v=20261028-process"></script>
+<script src="meeting-model.js"></script>
+<script src="meeting-map.js"></script>
+<script src="meeting-qr.js"></script>
+<script src="meeting-share.js"></script>
+<script src="meeting.js"></script>
 </body></html>

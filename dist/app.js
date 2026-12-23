@@ -4,9 +4,9 @@ const M = CampusModel, $ = (id) => document.getElementById(id);
 /* 保存已生效的分析条件与地图视口。调整滑块只更新 draftWeights，点击重新计算才应用。 */
 const state = { dorm: 5, type: "medical", personalized: false, mode: "walk", weights: Object.fromEntries(M.types.map((t) => [t.id, t.weight])), layer: true, view: "overview", simulation: null, plan: "coverage", zoom: 2.8, panX: 0, panY: 0 };
 let draftWeights = { ...state.weights };
-const names = { overview: "生活圈总览", personal: "我的生活圈", simulation: "智能选址模拟", comparison: "方案对比" };
-const titles = { overview: "生活圈总览", personal: "我的生活圈", simulation: "智能选址", comparison: "方案对比" };
-const subtitles = { overview: "", personal: "64栋楼与5个校门 · 出发点等权评价", simulation: "", comparison: "相同参数下的现状与选址结果" };
+const names = { meeting: "多人会合", overview: "生活圈总览", personal: "我的生活圈", simulation: "智能选址模拟", comparison: "方案对比" };
+const titles = { meeting: "一起去哪儿？", overview: "生活圈总览", personal: "我的生活圈", simulation: "智能选址", comparison: "方案对比" };
+const subtitles = { meeting: "", overview: "", personal: "64栋楼与5个校门 · 出发点等权评价", simulation: "", comparison: "相同参数下的现状与选址结果" };
 const objectiveNames = { coverage: "覆盖优先", time: "时间优先", fair: "公平优先" };
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmt = (n) => Math.round(n).toLocaleString("zh-CN"), fixed = (n) => n === null || !Number.isFinite(n) ? "-" : n.toFixed(1);
@@ -20,6 +20,9 @@ function toast(text) {
 /* 同步顶部导航、页面标题、滚动目标和 URL 的片段。 */
 function setView(view, scroll = true) {
   state.view = view;
+  $("meet").hidden = view !== "meeting";
+  $("mainContent").hidden = view === "meeting";
+  document.querySelector(".skip-link").href = view === "meeting" ? "#meet" : "#workbench";
   document.body.dataset.view = view;
   if (view === "personal") $("preferences").open = true;
   document.querySelectorAll(".site-nav [data-view]").forEach((b) => {
@@ -41,7 +44,8 @@ function setView(view, scroll = true) {
       window.scrollTo({ top: 0, behavior: "auto" });
     }
   }
-  history.replaceState(null, "", "#" + view);
+  if (scroll || view !== "meeting") history.replaceState(null, "", "#" + view);
+  window.dispatchEvent(new CustomEvent("atlas-view", {detail: view}));
 }
 /* 服务类别、出行方式或偏好发生变化后，清空按旧条件计算的方案。 */
 function clearSimulation() {
@@ -408,6 +412,7 @@ $("map").addEventListener("keydown", (e) => {
 });
 /* 根据容器宽高比与缩放状态设置 SVG viewBox，并抵消地名和楼号随地图缩放的变化。 */
 function applyViewport() {
+  if ($("mainContent").hidden) return;
   const rect = $("map").getBoundingClientRect(), h = 740 / state.zoom, w = h * (rect.width / Math.max(1, rect.height));
   $("map").setAttribute("viewBox", `${(1e3 - w) / 2 + state.panX} ${(740 - h) / 2 + state.panY} ${w} ${h}`);
   if ($("campusMapLabel")) $("campusMapLabel").style.display = state.zoom > 2 ? "none" : "";
@@ -485,7 +490,7 @@ $("export").onclick = () => {
   toast("分析报告已导出，可用Excel打开");
 };
 /* 页面启动后恢复导航片段，绘制默认结果，并应用本机保存的外观。 */
-const initial = location.hash.slice(1);
+const initial = location.hash.slice(1).split("?")[0];
 if (names[initial]) setView(initial, false);
 update();
 /* 保存系统、浅色或深色选项。主题事件也会同步 Fluent 按钮的亮度。 */

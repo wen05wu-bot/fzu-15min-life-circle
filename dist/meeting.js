@@ -1,0 +1,506 @@
+"use strict";
+(() => {
+  const B = MeetModel,
+    root = $("meet"),
+    letter = (i) => String.fromCharCode(65 + i);
+  const defaults = () => ({
+    members: [5, 42, 59].map((id) => ({ id, mode: "walk", early: "", limit: 15 })),
+    scope: "all",
+    type: "meal",
+    custom: false,
+    limit: 15,
+    arrival: "18:30",
+    buffer: 0,
+    extra: 20,
+    strategy: "fair",
+  });
+  let c = MeetShare.restore() || defaults(),
+    result,
+    current,
+    layer = "route",
+    picking = -1,
+    playing = null,
+    elapsed = 0,
+    expanded = 0,
+    ready = false;
+  const buttons = (obj, attr) =>
+    Object.entries(obj)
+      .map(
+        ([v, t]) =>
+          `<button data-${attr}="${v}" title="${{ common: "共同可达路段", personal: "个人生活圈", count: "可达人数", heat: "全员到达时间", route: "多人路线" }[v] || t}">${t}</button>`,
+      )
+      .join("");
+  const options = (obj, v) =>
+    Object.entries(obj)
+      .map(([k, t]) => `<option value="${esc(k)}" ${String(v) === k ? "selected" : ""}>${esc(t)}</option>`)
+      .join("");
+  root.className = "meet-ui";
+  root.tabIndex = -1;
+  root.innerHTML = `
+<section class="m-settings m-box">
+ <div class="m-line"><span class="m-kicker">FZU MEET</span><button class="m-link" id="meReset">重置</button></div>
+ <h1>一起去哪儿？</h1>
+ <div class="m-line"><h3>出行成员 <small id="meCount"></small></h3><button id="meAdd" class="m-link">＋ 添加成员</button></div>
+ <div id="meTeam"></div>
+ <label class="m-check"><input type="checkbox" id="meCustom">分别设置时限与最早出发时间</label>
+ <div class="m-rule"></div>
+ <h3>会合目的</h3>
+ <div id="mePurpose" class="m-grid">${buttons({ meal: "约饭", drink: "饮品", sports: "运动", commerce: "购物", culture: "书屋", gate: "校门集合" }, "purpose")}</div>
+ <div class="m-line m-pair"><select id="meType" aria-label="详细类别">${options(B.purposes)}</select><select id="meScope" aria-label="空间范围"><option value="all">范围不限</option><option value="in">仅校内</option><option value="out">仅校外</option></select></div>
+ <div id="meBudget"><div class="m-line"><label for="meLimit">个人时间上限</label><strong id="meValue"></strong></div>
+ <input id="meLimit" type="range" min="1" max="30" step=".1"></div>
+ <div class="m-line m-pair"><label>会合时间<input type="time" id="meArrival" required></label><label>提前到达<select id="meBuffer">${options({ 0: "不预留", 2: "2 分钟", 5: "5 分钟", 10: "10 分钟" })}</select></label></div>
+ <button id="meGo" class="m-primary">查看会合路线 ↓</button>
+ <details><summary>计算口径与数据说明</summary><p>按双向路网估算，步行 80 米/分，骑行 200 米/分。按分钟向前取整出发，最早时间按会合当天计算。约饭筛选中餐与快餐，饮品和食堂依赖名称或分类，书屋仅 1 条记录。校内按设施坐标与校界判断。楼栋定位、接入线和补全道路为估算，未核查门禁、停车与营业情况。地图 © OpenStreetMap contributors。</p></details>
+</section>
+<section class="m-center" id="meCenter">
+ <div class="m-line m-bar"><div class="m-tabs" id="meLayers">${buttons({ route: "路线", personal: "个人", common: "交集", count: "人数", heat: "时间热图" }, "layer")}</div>
+ <select id="meTheme" aria-label="外观"><option value="system">系统</option><option value="light">浅色</option><option value="dark">深色</option></select></div>
+ <div class="m-stage">
+ <canvas id="meetCanvas" aria-label="多人会合地图，可拖动和滚轮缩放"></canvas><canvas id="meetDots" aria-hidden="true"></canvas>
+ <div id="meMapNote"></div>
+ <div class="m-zoom"><button id="meIn" aria-label="放大">＋</button><button id="meOut" aria-label="缩小">−</button><button id="meFit">全览</button></div>
+ <div id="meLegend"></div>
+ </div>
+ <div class="m-player" id="mePlayer">
+ <div class="m-line"><button id="mePlay" class="m-solid">▶ 模拟出行</button><input id="meTime" type="range" value="0" min="0" step=".001" aria-label="时间进度"><output id="meClock">0:00</output><select id="meRate" aria-label="播放速度">${options({ 1: "1×", 5: "5×", 20: "20×", 60: "60×" }, 20)}</select></div>
+ <div id="meStatus"></div></div>
+</section>
+<section class="m-results m-box" id="meResults">
+ <div class="m-line"><h2>会合推荐</h2><small id="meTotal" aria-live="polite"></small></div>
+ <div class="m-tabs" id="meStrategies">${buttons(B.strategies, "strategy")}</div>
+ <div id="meStrategyHint"></div>
+ <div id="meOutput"></div>
+</section>`;
+  const map = MeetMap($("meetCanvas"), $("meetDots"), (id) => {
+    if (picking >= 0) {
+      c.members[picking].id = id;
+      picking = -1;
+      teamUI();
+      compute();
+    } else choose(id);
+  });
+  function active(attr, val) {
+    root
+      .querySelectorAll("[data-" + attr + "]")
+      .forEach((b) => b.setAttribute("aria-pressed", b.dataset[attr] === val));
+  }
+  function sync() {
+    for (const name of ["Type", "Scope", "Arrival", "Buffer", "Limit"])
+      $("me" + name).value = c[name.toLowerCase()];
+    $("meCustom").checked = c.custom;
+    $("meLimit").max = Math.max(30, c.limit);
+    $("meLimit").value = c.limit;
+    $("meTheme").value = $("theme").value;
+    teamUI();
+    compute(c.selected);
+  }
+  function teamUI() {
+    $("meCount").textContent = c.members.length + " / 8";
+    $("meBudget").hidden = c.custom;
+    $("meAdd").disabled = c.members.length >= 8;
+    $("meTeam").innerHTML =
+      c.members
+        .map(
+          (p, i) => `<div class="m-person" data-i="${i}">
+ <div class="m-line"><button style="--dot:${map.colors[i]}" class="m-initial" data-pick="${i}" title="从地图选择${letter(i)}的起点" aria-label="地图选点 ${letter(i)}">${letter(i)}</button>
+ <input list="meOrigins" data-key="id" aria-label="${letter(i)}的起点" value="${M.dorms[p.id].name}" autocomplete="off">
+ <select data-key="mode" aria-label="${letter(i)}的方式">${options({ walk: "步行", bike: "骑行" }, p.mode)}</select>
+ <button data-remove="${i}" aria-label="移除${letter(i)}" ${c.members.length <= 2 ? "disabled" : ""}>×</button></div>
+ ${c.custom ? `<div class="m-line m-pair"><label>上限 / 分钟<input data-key="limit" type="number" min="1" max="120" step=".1" value="${p.limit}"></label><label>最早出发<input data-key="early" type="time" value="${p.early}"></label></div>` : ""}</div>`,
+        )
+        .join("") +
+      `<datalist id="meOrigins">${M.dorms.map((d) => `<option value="${d.name}">${d.group}</option>`).join("")}</datalist><small>输入楼号搜索，或点彩色字母在地图选点</small>`;
+  }
+  $("meTeam").onfocusin = (e) => {
+    if (e.target.dataset.key === "id") e.target.select();
+  };
+  $("meTeam").onchange = (e) => {
+    const field = e.target,
+      key = field.dataset.key;
+    if (!key) return;
+    const p = c.members[+field.closest("[data-i]").dataset.i];
+    if (key === "id") {
+      const d = M.dorms.find(
+        (d) => d.name === field.value.trim() || (d.number && String(d.number) === field.value.trim()),
+      );
+      if (!d) {
+        field.value = M.dorms[p.id].name;
+        toast("请选择 1–64 号楼或校门");
+        return;
+      }
+      p.id = d.id;
+      field.value = d.name;
+    } else if (key === "limit") {
+      p.limit = Math.max(1, Math.min(120, Math.round(+field.value * 10) / 10));
+      field.value = p.limit;
+    } else p[key] = field.value;
+    compute();
+  };
+  $("meTeam").onclick = (e) => {
+    const { pick, remove } = e.target.dataset;
+    if (remove != null) {
+      c.members.splice(+remove, 1);
+      teamUI();
+      compute();
+    }
+    if (pick != null) {
+      picking = picking === +pick ? -1 : +pick;
+      showMap();
+      $("meCenter").scrollIntoView({ block: "nearest" });
+    }
+  };
+  $("meAdd").onclick = () => {
+    if (c.members.length >= 8) return;
+    c.members.push({
+      id: M.dorms.find((d) => d.kind === "building" && !c.members.some((p) => p.id === d.id)).id,
+      limit: c.limit,
+      early: "",
+      mode: "walk",
+    });
+    teamUI();
+    compute();
+  };
+  $("meReset").onclick = () => {
+    c = defaults();
+    layer = "route";
+    sync();
+  };
+  $("meTheme").onchange = (e) => {
+    $("theme").value = e.target.value;
+    applyTheme();
+  };
+  $("meGo").onclick = () => {
+    layer = "route";
+    picking = -1;
+    showMap();
+    $("meCenter").scrollIntoView({ block: "nearest" });
+  };
+  $("meCustom").onchange = (e) => {
+    c.custom = e.target.checked;
+    teamUI();
+    compute();
+  };
+  $("meLimit").oninput = (e) => {
+    c.limit = +e.target.value;
+    compute();
+  };
+  for (const name of ["Type", "Scope", "Arrival", "Buffer"]) {
+    $("me" + name).onchange = (e) => {
+      if (!e.target.value) {
+        e.target.value = c.arrival;
+        return;
+      }
+      c[name.toLowerCase()] = name === "Buffer" ? +e.target.value : e.target.value;
+      compute();
+    };
+  }
+  $("mePurpose").onclick = (e) => {
+    if (e.target.dataset.purpose) {
+      c.type = e.target.dataset.purpose;
+      compute();
+    }
+  };
+  $("meStrategies").onclick = (e) => {
+    if (e.target.dataset.strategy) {
+      c.strategy = e.target.dataset.strategy;
+      choose();
+    }
+  };
+  $("meLayers").onclick = (e) => {
+    if (e.target.dataset.layer) {
+      layer = e.target.dataset.layer;
+      picking = -1;
+      showMap();
+    }
+  };
+  function compute(id) {
+    picking = -1;
+    active("purpose", c.type);
+    $("meType").value = c.type;
+    $("meScope").disabled = c.type === "gate";
+    $("meValue").textContent = c.limit + " 分钟";
+    result = B.solve({ ...c, members: c.members.map((p) => ({ ...p, early: c.custom ? p.early : "" })) });
+    choose(id);
+  }
+  const delta = (v) => (v > 0 ? "+" : "") + fixed(v);
+  function choose(id) {
+    picking = -1;
+    const { rows, choices, team, groups, threshold } = result,
+      top = choices[c.strategy][0];
+    current = rows.find((v) => v.f.id === id) || top;
+    active("strategy", c.strategy);
+    $("meTotal").textContent = rows.length + " 个可选地点";
+    $("meStrategyHint").innerHTML = {
+      fair: "优先缩短最远成员的用时",
+      efficient: "优先减少所有人的总用时",
+      sync: `同时出发，最小化到达时间差<br>总耗时允许增加 <select id="meExtra" aria-label="总耗时增幅">${options({ 0: "0%", 10: "10%", 20: "20%", 30: "30%", 50: "50%" }, c.extra)}</select>`,
+    }[c.strategy];
+    if ($("meExtra"))
+      $("meExtra").onchange = (e) => {
+        c.extra = +e.target.value;
+        compute();
+      };
+    const out = $("meOutput");
+    if (!current) {
+      const next = Math.ceil(threshold * 10) / 10;
+      out.innerHTML = `<div class="m-empty"><h2>暂无共同地点</h2><p>${isFinite(next) ? "在当前出发安排下，全员到达同一地点至少需约 " + next + " 分钟。" : result.all.length ? "最早出发时间与会合时间冲突，请延后会合或减少预留时间。" : "没有符合范围且全员连通的记录。请尝试扩大范围、切换类别或出行方式。"}</p>${next <= 120 ? `<button id="meRelax" class="m-primary">放宽不足的时限至 ${next} 分钟</button>` : ""}</div>`;
+      if ($("meRelax"))
+        $("meRelax").onclick = () => {
+          if (c.custom) c.members.forEach((p) => (p.limit = Math.max(p.limit, next)));
+          else c.limit = next;
+          c.selected = null;
+          sync();
+        };
+      showMap();
+      return;
+    }
+    const v = current;
+    const alt = c.strategy === "fair" ? choices.efficient[0] : choices.fair[0];
+    const compare = v !== top ? top : alt;
+    const note =
+      v === compare
+        ? v === choices.efficient[0]
+          ? "此处同时满足效率和公平最优。"
+          : "同步与公平策略推荐同一地点。"
+        : `与${esc(compare.f.name)}相比，总耗时 ${delta(v.sum - compare.sum)}，最远用时 ${delta(v.max - compare.max)}，到达时间差 ${delta(v.gap - compare.gap)} 分钟。`;
+    out.innerHTML = `
+ <article class="m-best">
+ <small>${v === top ? B.strategies[c.strategy] + "首选" : "自选对比"} · ${c.arrival} 集合</small>
+ <h2>${esc(v.f.name)}</h2>
+ <div class="m-stats">${[
+   ["最远", v.max],
+   ["总计", v.sum],
+   ["时间差", v.gap],
+ ]
+   .map(([a, n]) => `<div><b>${fixed(n)}</b><small>${a} / 分</small></div>`)
+   .join("")}</div>
+ </article>
+ <div class="m-line"><h3>建议出发时间</h3><small>平均 ${fixed(v.sum / team.length)} 分钟</small></div>
+ ${team.map((p, i) => `<div class="m-trip" tabindex="0" data-trip="${i}" style="--dot:${map.colors[i]}"><div class="m-line"><strong>${letter(i)} · ${p.origin.name}</strong><span>${p.mode === "bike" ? "骑行" : "步行"} ${fixed(v.times[i])} 分</span><b>${v.departures[i]}</b></div><div><i style="width:${(100 * v.times[i]) / (v.max || 1)}%"></i></div></div>`).join("")}
+ <button class="m-primary" id="meShare">分享会合计划 ↗</button>
+ <p>${note}</p>
+ <h3>推荐地点</h3>
+ ${groups[c.strategy].map((g, i) => `<button data-row="${g[0].f.id}" class="m-place" aria-pressed="${v === g[0]}"><b>0${i + 1}</b><span>${esc(g[0].f.name)}${g.length > 1 ? " · 附近 " + g.length + " 家" : ""}</span><small>最远 ${fixed(g[0].max)} 分</small></button>`).join("")}
+ <select id="meAll" aria-label="自选地点对比">${optionsForRows(rows, v)}</select>
+ <details id="mePareto"><summary>效率与公平 · 帕累托前沿</summary><div id="mePlot"></div><div id="meComparison"></div><p>横轴为总耗时，纵轴为最远用时，单位为分钟。越靠左下越好。青色折线连接不被其他方案同时改进的点，金色为当前选择。点击圆点查看路线，重叠点可重复点击轮换。</p></details>
+ <div id="meWarning"></div>`;
+    out.querySelectorAll(".m-trip").forEach((el) => {
+      el.onmouseenter = el.onfocus = () => map.highlight(+el.dataset.trip);
+      el.onmouseleave = el.onblur = () => map.highlight(-1);
+    });
+    $("meAll").onchange = (e) => choose(+e.target.value);
+    $("meShare").onclick = () => {
+      layer = "route";
+      showMap();
+      MeetShare.open(c, result, v, map);
+    };
+    plot();
+    showMap();
+  }
+  function optionsForRows(rows, v) {
+    return B.rank(rows, "fair")
+      .map(
+        (t) =>
+          `<option value="${t.f.id}" ${t === v ? "selected" : ""}>自选 · ${esc(t.f.name)} / ${fixed(t.max)} 分</option>`,
+      )
+      .join("");
+  }
+  function plot() {
+    $("meComparison").innerHTML =
+      '<div class="m-line"><b>各策略首选</b><small>总计 / 最远 / 时间差（分）</small></div>' +
+      Object.entries(B.strategies)
+        .map(([k, label]) => {
+          const v = result.choices[k][0];
+          return `<button class="m-compare" data-row="${v.f.id}"><b>${label} · ${esc(v.f.name)}</b><span>${fixed(v.sum)} / ${fixed(v.max)} / ${fixed(v.gap)}</span></button>`;
+        })
+        .join("");
+    const { rows, front } = result;
+    const axis = (key, start, end) => {
+      const values = rows.map((v) => v[key]),
+        lo = Math.min(...values),
+        hi = Math.max(...values);
+      return { lo, hi, pos: (v) => start + (end - start) * (hi === lo ? 0.5 : (v[key] - lo) / (hi - lo)) };
+    };
+    const x = axis("sum", 45, 256),
+      y = axis("max", 141, 16);
+    $("mePlot").innerHTML = `<svg viewBox="0 0 280 175" aria-label="横轴总耗时，纵轴最远用时">
+ <path d="M36 8V150H268" stroke="currentColor" fill="none"/>
+ <g font-size="11" fill="currentColor"><text x="0" y="20">${fixed(y.hi)}</text><text x="0" y="145">${fixed(y.lo)}</text><text x="36" y="167">${fixed(x.lo)}</text><text x="234" y="167">${fixed(x.hi)}</text></g>
+ <polyline points="${front.map((t) => x.pos(t) + "," + y.pos(t)).join(" ")}" stroke="var(--green)" stroke-width="2" fill="none"/>
+ ${rows.map((t) => `<circle data-row="${t.f.id}" cx="${x.pos(t)}" cy="${y.pos(t)}" r="${t === current ? 6 : 4}" fill="${t === current ? "#d78012" : front.includes(t) ? "var(--green)" : "#97aab6"}"><title>${esc(t.f.name)} · 总计 ${fixed(t.sum)} / 最远 ${fixed(t.max)}</title></circle>`).join("")}</svg>`;
+  }
+  $("meOutput").onclick = (e) => {
+    const el = e.target.closest("[data-row]");
+    if (!el) return;
+    const keep = $("mePareto").open;
+    // 重合点可反复点选轮换，也可从完整列表精确选择。
+    const hits =
+      el.tagName === "circle"
+        ? [...$("mePlot").querySelectorAll("circle")].filter(
+            (n) =>
+              Math.hypot(
+                n.cx.baseVal.value - el.cx.baseVal.value,
+                n.cy.baseVal.value - el.cy.baseVal.value,
+              ) < 5,
+          )
+        : [el];
+    const pos = hits.findIndex((n) => +n.dataset.row === current.f.id);
+    choose(+hits[(pos + 1) % hits.length].dataset.row);
+    $("mePareto").open = keep;
+  };
+
+  function stop() {
+    cancelAnimationFrame(playing);
+    playing = null;
+    $("mePlay").textContent = layer === "route" ? "▶ 模拟出行" : "▶ 扩张";
+  }
+  function showMap() {
+    stop();
+    elapsed = 0;
+    expanded = 0;
+    active("layer", layer);
+    const pick = picking >= 0;
+    const paths = map.show(result, current, layer, pick);
+    if ($("meWarning"))
+      $("meWarning").textContent =
+        (paths.some((path) => path.some((n) => n.assumed)) ? "含补全道路。" : "") +
+        "路线含近似接入线，请确认门禁和营业情况。";
+    $("meMapNote").innerHTML = pick
+      ? `点击楼号设置 ${letter(picking)} 的起点 <button id="meCancel">取消</button>`
+      : current
+        ? "★ " + esc(current.f.name)
+        : "尝试调整筛选条件";
+    if (!pick && layer === "personal") {
+      $("meMapNote").innerHTML =
+        '查看个人范围 <select aria-label="选择成员" id="meWho">' +
+        result.team
+          .map((p, i) => `<option value="${i}">${letter(i)} · ${p.origin.name}</option>`)
+          .join("") +
+        "</select>";
+      $("meWho").onchange = (e) => map.personal(+e.target.value);
+    }
+    if (pick)
+      $("meCancel").onclick = () => {
+        picking = -1;
+        showMap();
+      };
+    $("meLegend").textContent = pick
+      ? "滚轮放大，拖动地图"
+      : {
+          personal: "彩色路段 · 个人可达　圆点 · 共同地点",
+          route: "● 可选地点 · 点选对比　★ 会合点",
+          common: "绿色路段 · 全员均可达",
+          count: "浅蓝 → 深蓝 · 人数递增　绿色 · 全员",
+          heat: "绿 → 黄 → 红 · 最晚到达时间（分钟）",
+        }[layer];
+    if (!pick && layer === "heat")
+      $("meLegend").innerHTML = '<span class="m-heat"></span> 0　5　10　15　20+ 分钟';
+    const route = layer === "route";
+    $("mePlayer").hidden = pick || layer === "heat" || (route && !current);
+    if ($("mePlayer").hidden) return;
+    expanded = route ? 0 : Math.max(0, ...result.team.map((p) => p.budget));
+    $("meTime").max = route ? current.max : expanded;
+    $("mePlay").disabled = +$("meTime").max === 0;
+    if (!route) result.road ??= B.firstRoad(result.team, map.roads);
+    tick(expanded);
+  }
+  function tick(t) {
+    elapsed = t;
+    $("meTime").value = t;
+    $("meClock").textContent = Math.floor(t) + ":" + String(Math.floor(t * 60) % 60).padStart(2, "0");
+    if (layer === "route") {
+      map.move(t);
+      $("meStatus").textContent =
+        t === 0
+          ? "模拟同时出发 · 按时集合请参考出发安排"
+          : t >= current.max
+            ? "全员到达 · 最早到达者等待 " + fixed(current.gap) + " 分钟"
+            : current.times
+                .map((time, i) => letter(i) + (time <= t ? " 等待" : " 还需 " + fixed(time - t) + " 分"))
+                .join("　");
+    } else {
+      map.expand(t);
+      if (layer !== "personal") {
+        const first = result.choices.fair[0];
+        $("meMapNote").textContent =
+          !first || t < first.max
+            ? "暂未出现共同地点"
+            : current.max <= t
+              ? "★ " + current.f.name
+              : "首个地点 · " + first.f.name;
+      }
+      const n = result.rows.filter((v) => v.max <= t).length;
+      const prev = result.rows.filter((v) => v.max <= t - 1).length;
+      $("meStatus").textContent =
+        "共同地点 " +
+        n +
+        " 个 · 近 1 分钟 +" +
+        (n - prev) +
+        " · 首段 " +
+        fixed(result.road) +
+        " 分 · 首个地点 " +
+        fixed(result.choices.fair[0]?.max) +
+        " 分";
+    }
+  }
+  $("meTime").oninput = (e) => {
+    stop();
+    tick(+e.target.value);
+  };
+  $("mePlay").onclick = () => {
+    if (playing) {
+      stop();
+      return;
+    }
+    const max = +$("meTime").max;
+    if (elapsed >= max) tick(0);
+    const start = elapsed,
+      first = result.choices.fair[0]?.max;
+    let last = performance.now();
+    function frame(now) {
+      if (layer !== "route" && now - last < 60) {
+        playing = requestAnimationFrame(frame);
+        return;
+      }
+      const t = Math.min(max, elapsed + ((now - last) / 60000) * +$("meRate").value);
+      last = now;
+      if (layer !== "route" && start < first && t >= first) {
+        tick(first);
+        stop();
+        if (layer !== "personal")
+          $("meMapNote").textContent = "首次可会合 · " + result.choices.fair[0].f.name;
+        toast("首个共同地点已出现");
+        return;
+      }
+      tick(t);
+      if (t >= max) stop();
+      else playing = requestAnimationFrame(frame);
+    }
+    $("mePlay").textContent = "Ⅱ 暂停";
+    playing = requestAnimationFrame(frame);
+  };
+  $("meFit").onclick = map.fit;
+  $("meIn").onclick = () => map.zoom(1.4);
+  $("meOut").onclick = () => map.zoom(1 / 1.4);
+  function view() {
+    if (state.view !== "meeting") {
+      stop();
+      return;
+    }
+    $("meTheme").value = $("theme").value;
+    if (!ready) {
+      sync();
+      ready = true;
+    } else map.fit();
+  }
+  window.addEventListener("atlas-view", view);
+  window.addEventListener("hashchange", () => {
+    if (!location.hash.startsWith("#meeting?")) return;
+    c = MeetShare.restore() || defaults();
+    layer = "route";
+    ready = false;
+    setView("meeting", false);
+  });
+  view();
+})();

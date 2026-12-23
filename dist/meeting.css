@@ -1,0 +1,584 @@
+/* 会合视图只共享站点主题变量和导航。 */
+#mainContent[hidden],
+#meet[hidden],
+.meet-ui [hidden] {
+  display: none !important;
+}
+#meet {
+  height: auto;
+  position: fixed;
+  inset: 100px 24px 20px;
+  max-width: none;
+  width: auto;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: clamp(274px, 22vw, 338px) minmax(0, 1fr) clamp(300px, 24vw, 370px);
+  gap: 14px;
+}
+.meet-ui {
+  font:
+    14px/1.55 "Microsoft YaHei",
+    "PingFang SC",
+    sans-serif;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.meet-ui * {
+  box-sizing: border-box;
+}
+.meet-ui :is(h1, h2, h3, p) {
+  margin: 0;
+  line-height: 1.4;
+}
+.meet-ui h1 {
+  font-size: 28px;
+  margin: 2px 0 13px;
+}
+.meet-ui h2 {
+  font-size: 21px;
+}
+.meet-ui h3 {
+  font:
+    600 14px/1.5 "Microsoft YaHei",
+    sans-serif;
+}
+.meet-ui :is(p, small, summary),
+#meStatus,
+#meWarning,
+#meStrategyHint {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+.meet-ui p {
+  margin: 10px 0;
+}
+.meet-ui :is(input, select, button, textarea) {
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+  background: var(--control-bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 9px;
+  height: 36px;
+  min-height: 0;
+  min-width: 0;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  box-shadow: none;
+  accent-color: var(--green);
+}
+.meet-ui button {
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+  font-weight: 550;
+}
+.meet-ui button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.meet-ui button:not(:disabled):hover,
+.meet-ui button[aria-pressed="true"] {
+  color: var(--green-dark);
+  border-color: var(--control-border);
+  background: var(--green-soft);
+}
+.meet-ui .m-primary,
+.meet-ui .m-solid,
+.meet-ui .m-primary:not(:disabled):hover,
+.meet-ui .m-solid:not(:disabled):hover {
+  background: #087782;
+  color: white;
+  border: 0;
+}
+.meet-ui .m-primary {
+  width: 100%;
+  height: 40px;
+  margin-top: 14px;
+}
+.meet-ui .m-primary:hover,
+.meet-ui .m-solid:hover {
+  filter: brightness(1.12);
+}
+.meet-ui button.m-link {
+  color: var(--green-dark);
+  padding: 0 3px;
+  border: none;
+  background: transparent;
+  height: 26px;
+}
+.m-box,
+.m-center {
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 5px 18px #16465508;
+}
+.m-box {
+  padding: 18px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.m-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.m-kicker {
+  font: bold 12px Arial;
+  letter-spacing: 2px;
+  color: var(--green);
+}
+.m-person {
+  margin: 9px 0;
+}
+.m-person .m-line {
+  gap: 5px;
+}
+.meet-ui .m-initial,
+.meet-ui .m-initial:not(:disabled):hover {
+  border-radius: 50%;
+  background: var(--dot);
+  color: white;
+  padding: 0;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: 0;
+}
+.meet-ui [data-key="id"] {
+  flex: 1;
+  width: 60px;
+}
+.meet-ui [data-key="mode"] {
+  width: 68px;
+  padding: 4px;
+}
+.meet-ui [data-remove] {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 19px;
+  width: 22px;
+  padding: 0;
+}
+.m-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  margin: 10px 0 0;
+  cursor: pointer;
+}
+.meet-ui input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.m-rule {
+  border-top: 1px solid var(--line);
+  margin: 16px 0;
+}
+.m-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 9px 0;
+}
+.m-grid button {
+  padding: 5px;
+}
+.m-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 8px;
+  font-size: 12px;
+}
+.meet-ui .m-pair :is(select, input) {
+  width: 100%;
+  display: block;
+  padding: 5px;
+  margin-top: 3px;
+}
+#meBudget {
+  margin-top: 14px;
+  font-size: 13px;
+}
+#meValue {
+  color: var(--green);
+}
+.meet-ui input[type="range"] {
+  display: block;
+  width: 100%;
+  padding: 0;
+  height: 24px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+.meet-ui summary {
+  cursor: pointer;
+  font-weight: bold;
+  color: var(--green-dark);
+  margin-top: 13px;
+}
+.m-center {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.m-bar,
+.m-player {
+  padding: 12px;
+}
+.m-tabs {
+  display: flex;
+  background: var(--control-bg);
+  padding: 3px;
+  border-radius: 10px;
+  gap: 2px;
+}
+.m-tabs button {
+  flex: 1;
+  background: none;
+  padding: 0 10px;
+  height: 32px;
+  border: 0;
+  font-size: 13px;
+}
+.meet-ui .m-tabs button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 5px #2046511a;
+}
+#meTheme {
+  padding: 3px 4px;
+  width: 65px;
+  font-size: 12px;
+}
+.m-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--paper);
+  overflow: hidden;
+}
+.m-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+#meetCanvas:active {
+  cursor: grabbing;
+}
+#meetDots {
+  pointer-events: none;
+}
+#meMapNote,
+#meLegend,
+.m-zoom {
+  position: absolute;
+  background: var(--surface);
+  border-radius: 9px;
+  box-shadow: 0 3px 16px #19383d14;
+  padding: 7px 10px;
+  font-size: 12px;
+  max-width: calc(100% - 24px);
+}
+#meMapNote {
+  top: 12px;
+  left: 12px;
+  font-weight: bold;
+  color: var(--green-dark);
+}
+#meLegend {
+  bottom: 12px;
+  left: 12px;
+  pointer-events: none;
+}
+.m-heat {
+  background: linear-gradient(to right, #10855a, #73ad40, #dfaa18, #ee7628, #c8404e);
+  height: 6px;
+  border-radius: 3px;
+  display: block;
+}
+.m-zoom {
+  right: 12px;
+  bottom: 55px;
+  display: grid;
+  padding: 3px;
+  gap: 3px;
+}
+.m-zoom button {
+  padding: 0 6px;
+  background: transparent;
+  border: 0;
+}
+.m-player input {
+  flex: 1;
+}
+#meRate {
+  padding: 0 3px;
+  font-size: 12px;
+}
+#meClock {
+  font-size: 13px;
+}
+#meStatus {
+  margin-top: 7px;
+}
+#meStrategies {
+  margin: 15px 0 7px;
+}
+.m-best {
+  margin: 12px 0 17px;
+  background: var(--green-soft);
+  border-radius: 12px;
+  padding: 14px;
+}
+.m-best small {
+  color: var(--green-dark);
+}
+.m-best h2 {
+  margin: 5px 0 13px;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.m-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.m-stats b {
+  display: block;
+  font: normal 25px Georgia;
+}
+.m-trip {
+  padding: 5px 0;
+  font-size: 12px;
+}
+.m-trip:hover {
+  background: var(--control-bg);
+}
+.m-trip > div + div {
+  margin-top: 5px;
+  height: 5px;
+  background: var(--control-bg);
+  border-radius: 6px;
+}
+.m-trip i {
+  display: block;
+  height: 100%;
+  background: var(--dot);
+  border-radius: 6px;
+}
+.meet-ui .m-place {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 7px;
+  margin: 6px 0;
+  text-align: left;
+  height: auto;
+  white-space: normal;
+}
+.m-place b {
+  color: var(--green);
+  font-family: Georgia;
+}
+.m-place span {
+  flex: 1;
+}
+.m-place small {
+  white-space: nowrap;
+  font-size: 11px;
+}
+#meAll {
+  width: 100%;
+}
+#mePlot svg {
+  width: 100%;
+}
+#mePlot circle {
+  cursor: pointer;
+}
+#meWarning {
+  margin-top: 12px;
+}
+.m-empty {
+  padding: 32px 0;
+}
+#meetShare {
+  width: min(420px, 94vw);
+  padding: 20px;
+  max-height: 90dvh;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin: auto;
+}
+#meetShare::backdrop {
+  background: #102b3488;
+}
+#msCard,
+#msText,
+#msLink {
+  width: 100%;
+  display: block;
+  margin: 10px 0;
+}
+#msText {
+  height: 82px;
+}
+#meetShare .m-primary {
+  width: auto;
+  margin: 0;
+}
+@media (max-width: 1150px) {
+  #meet {
+    inset: 96px 10px 10px;
+    gap: 8px;
+    grid-template-columns: 252px minmax(0, 1fr) 273px;
+  }
+  .m-box {
+    padding: 12px;
+  }
+  .m-tabs button {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .site-header {
+    gap: 6px !important;
+    padding-inline: 10px !important;
+  }
+  .site-nav .nav {
+    padding-inline: 7px !important;
+  }
+}
+@media (max-width: 1010px) {
+  .site-nav .ui-icon {
+    display: none !important;
+  }
+  .m-bar {
+    flex-wrap: wrap;
+    padding: 7px;
+  }
+  .m-player {
+    padding: 7px;
+  }
+  #meet {
+    grid-template-columns: 250px minmax(0, 1fr);
+    overflow: auto;
+    grid-template-rows: minmax(500px, 1fr) auto;
+  }
+  .m-results {
+    grid-column: 1/-1;
+    overflow: visible;
+  }
+}
+@media (max-width: 760px) {
+  .site-header .site-nav {
+    overflow-x: auto;
+    gap: 0;
+  }
+  .site-header .site-nav .nav {
+    font-size: 12px !important;
+    white-space: nowrap;
+    padding: 4px 6px !important;
+    min-width: max-content;
+  }
+  #meet {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    padding: 8px;
+    gap: 12px;
+  }
+  .m-center {
+    flex: none;
+    height: 70svh;
+    min-height: 450px;
+  }
+  .m-box {
+    padding: 16px;
+    overflow: visible;
+  }
+  .m-player .m-solid {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  .m-bar {
+    padding: 8px;
+  }
+  .m-tabs button {
+    padding: 0 5px;
+  }
+}
+@media (max-width: 1150px) {
+  #meLayers button {
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 380px) {
+  #meLayers button {
+    padding-inline: 3px;
+  }
+  .m-bar {
+    gap: 3px;
+  }
+  #meTheme {
+    width: 52px;
+  }
+}
+@media (min-width: 1151px) and (max-width: 1210px) {
+  #meLayers button {
+    padding-inline: 6px;
+  }
+}
+#meMapNote select {
+  height: 28px;
+  padding: 2px;
+}
+.skip-link:not(:focus) {
+  clip-path: inset(100%);
+}
+.meet-ui .m-compare {
+  width: 100%;
+  margin-top: 5px;
+  height: auto;
+  text-align: left;
+  white-space: normal;
+}
+.m-compare span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+#meLayers button {
+  flex: 0 1 auto;
+}
+#meLayers {
+  min-width: 0;
+}
+@media (max-width: 370px) {
+  .site-header .site-nav .nav {
+    font-size: 11px !important;
+    padding: 4px 2px !important;
+    min-width: 0;
+    white-space: normal;
+    line-height: 1.3;
+  }
+}
