@@ -2,9 +2,9 @@
 window.MeetMap = function (canvas, overlay, onPick) {
   const M = CampusModel,
     B = MeetModel;
-  // 路线和分享文字保留原色。成员圆标与时间条独立跟随界面主题。
-  const colors = ["#2266ce", "#c05413", "#8550c6", "#00826c", "#bd306b", "#664331", "#536415", "#4146ac"];
-  let badges, badgeInk;
+  const colors = ["#406eaf", "#cf8147", "#8871b1", "#308181", "#ad547a", "#805d3e", "#78804b", "#4d558f"];
+  let pixels = [],
+    arrival = "";
   const roads = M.edges.filter((e) => !e.connector);
   let cx = 500,
     cy = 370,
@@ -36,7 +36,7 @@ window.MeetMap = function (canvas, overlay, onPick) {
       c.getContext("2d").scale(res, res);
     }
   }
-  // 桌面底图延伸到面板下方，计算路线视口时只使用面板之间的空白区域。
+  // 以可用区域为准，避开地图模式、播放条和缩放控件。
   const safe = document.getElementById("meSafe");
   function viewport() {
     return {
@@ -70,189 +70,392 @@ window.MeetMap = function (canvas, overlay, onPick) {
     cy += (h / 2 - area.y) / k;
     draw();
   }
-  function stroke(points, color, width, dash = []) {
-    ctx.beginPath();
-    for (const p of points) ctx.lineTo(...xy(p));
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.setLineDash(dash);
-    ctx.stroke();
-    ctx.setLineDash([]);
+  // 共线成员共享路段中心，按成员顺序沿法线并排。仅移动显示像素，保留原有时间与节点。
+  function routePixels() {
+    const usage = new Map();
+    const segments = paths.map((path, i) =>
+      path.slice(1).map((b, j) => {
+        const a = path[j],
+          key = Math.min(a.id, b.id) + ":" + Math.max(a.id, b.id);
+        if (!usage.has(key)) usage.set(key, []);
+        const members = usage.get(key);
+        members.push(i);
+        const dx = b.x - a.x,
+          dy = b.y - a.y,
+          length = Math.hypot(dx, dy) || 1;
+        return { nx: -dy / length, ny: dx / length, members };
+      }),
+    );
+    const width = Math.min(w < 550 ? 3.8 : 5.6, 22 / r.team.length);
+    const lines = paths.map((path, i) => {
+      const offsets = segments[i].map(({ nx, ny, members }) => {
+        const step = (width + 1) * (members.indexOf(i) - (members.length - 1) / 2);
+        return [nx * step, ny * step];
+      });
+      return path.map((p, j) => {
+        const [x, y] = xy(p);
+        const a = offsets[j - 1] || [0, 0],
+          b = offsets[j] || [0, 0];
+        return [x + (a[0] + b[0]) / 2, y + (a[1] + b[1]) / 2];
+      });
+    });
+    return { lines, width };
   }
-  function dot(c, x, y, color, rad, text = "", border = "#fff", textColor = "#fff") {
+  function drawRoutes(lines, width, border) {
+    const traces = lines.map((points) => {
+      const path = new Path2D();
+      points.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
+      return path;
+    });
+    ctx.save();
+    ctx.lineWidth = width + 3.6;
+    ctx.strokeStyle = border;
+    for (const trace of traces) ctx.stroke(trace);
+    ctx.lineWidth = width;
+    traces.forEach((trace, i) => {
+      ctx.globalAlpha = focus < 0 || i === focus ? 1 : 0.25;
+      ctx.strokeStyle = colors[i];
+      ctx.stroke(trace);
+    });
+    ctx.restore();
+  }
+  function dot(c, x, y, color, rad, text = "", border = "#fff", ink = "#fff") {
     c.beginPath();
     c.arc(x, y, rad, 0, 2 * Math.PI);
     c.fillStyle = color;
     c.fill();
-    c.lineWidth = 1.7;
+    c.lineWidth = rad >= 15 ? 3 : 1.7;
     c.strokeStyle = border;
     c.stroke();
     if (text) {
-      c.font = "bold " + (text.length > 1 ? 10 : 13) + "px Arial";
+      c.font = "bold " + (text.length > 1 ? 10 : Math.min(18, rad + 2)) + "px Arial";
       c.textAlign = "center";
       c.textBaseline = "middle";
-      c.fillStyle = textColor;
+      c.fillStyle = ink;
       c.fillText(text, x, y + 0.5);
     }
   }
-  function draw() {
-    if (!r || !canvas.clientWidth) return;
-    const theme = getComputedStyle(canvas);
-    badges = colors.map((_, i) => theme.getPropertyValue("--member-" + i).trim());
-    badgeInk = theme.getPropertyValue("--member-ink").trim();
-
-    const token = (name) => theme.getPropertyValue("--" + name).trim();
-    const bg = token("paper"),
-      ink = token("ink");
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-    function polygons(list, fill, border) {
-      ctx.beginPath();
-      for (const points of list) {
-        points.forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](...xy({ x, y })));
-        ctx.closePath();
-      }
-      ctx.fillStyle = fill;
-      ctx.fill("evenodd");
-      ctx.strokeStyle = border;
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-    }
-    polygons(
-      M.data.surroundings.polygons.map((p) => p.points),
-      token("map-area"),
-      bg,
-    );
-    ctx.setLineDash([6, 4]);
-    polygons(M.data.boundary, token("map-area"), token("map-boundary"));
-    ctx.setLineDash([]);
-    const base = new Path2D(),
-      levels = Array.from({ length: r.team.length }, () => new Path2D());
+  function coverage() {
+    const levels = r.team.map(() => new Path2D());
+    const who = focus < 0 ? 0 : focus;
+    const team = layer === "personal" ? [r.team[who]] : r.team;
     for (const e of roads) {
       const [ax, ay] = xy(node(e.a)),
         [bx, by] = xy(node(e.b));
       if (Math.max(ax, bx) < 0 || Math.min(ax, bx) > w || Math.max(ay, by) < 0 || Math.min(ay, by) > h)
         continue;
-      base.moveTo(ax, ay);
-      base.lineTo(bx, by);
-      if (picking || layer === "route") continue;
-      const segment = (a, b, i) => {
-        levels[i].moveTo(ax + a * (bx - ax), ay + a * (by - ay));
-        levels[i].lineTo(ax + b * (bx - ax), ay + b * (by - ay));
-      };
-      if (layer === "personal") {
-        const who = focus < 0 ? 0 : focus;
-        B.intervals(e, [r.team[who]], phase, (a, b) => segment(a, b, who));
-      } else if (layer === "count") {
-        B.intervals(e, r.team, phase, (a, b, n) => segment(a, b, n - 1));
-      }
+      B.intervals(e, team, phase, (a, b, n) => {
+        const line = levels[layer === "personal" ? who : n - 1];
+        line.moveTo(ax + a * (bx - ax), ay + a * (by - ay));
+        line.lineTo(ax + b * (bx - ax), ay + b * (by - ay));
+      });
     }
-    ctx.strokeStyle = token("map-road");
-    ctx.lineWidth = 3.2;
-    ctx.stroke(base);
-    ctx.strokeStyle = bg;
-    ctx.lineWidth = 1.7;
-    ctx.stroke(base);
     levels.forEach((path, i) => {
       ctx.strokeStyle =
         layer === "personal"
           ? colors[i]
           : i + 1 === r.team.length
-            ? "#008478"
-            : "hsl(205 65% " + (83 - (40 * (i + 1)) / r.team.length) + "%)";
-      ctx.lineWidth = 3.4;
+            ? "#234e85"
+            : "hsl(209 61% " + (88 - (43 * (i + 1)) / r.team.length) + "%)";
+      ctx.lineWidth = 3.5;
       ctx.stroke(path);
     });
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = "11px Microsoft YaHei";
-    const occupied = [];
-    for (const l of M.data.surroundings.labels) {
-      const [x, y] = xy({ x: l.xy[0], y: l.xy[1] });
-      if (
-        (k < 1.4 && l.kind !== "road") ||
-        x < 30 ||
-        y < 10 ||
-        x > w - 10 ||
-        y > h - 10 ||
-        occupied.some((p) => Math.abs(x - p[0]) < 90 && Math.abs(y - p[1]) < 24)
-      )
-        continue;
-      occupied.push([x, y]);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = bg;
-      ctx.strokeText(l.name, x, y);
-      ctx.fillStyle = ink;
-      ctx.fillText(l.name, x, y);
+  }
+  function bubble(x, y, width, height, radius, fill) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x - width / 2, y - height / 2, width, height, radius);
+    ctx.fillStyle = fill;
+    ctx.shadowBlur = 11;
+    ctx.shadowOffsetY = 2;
+    ctx.shadowColor = "#15273a26";
+    ctx.fill();
+    ctx.restore();
+  }
+  const shapes = new Map();
+  function glyph(type, x, y, size, ink) {
+    // 复用站点 Tabler 图标，导出图片不依赖系统 emoji 字体。
+    if (!shapes.has(type)) {
+      const svg = new DOMParser().parseFromString(uiIcon(type), "image/svg+xml");
+      const icon = new Path2D();
+      for (const el of svg.querySelectorAll("path:not([stroke=none])"))
+        icon.addPath(new Path2D(el.getAttribute("d")));
+      shapes.set(type, icon);
     }
-    if (!picking) {
-      for (const row of r.rows) if (row.max <= phase) dot(ctx, ...xy(node(row.f.node)), "#12867f", 4);
-      if (layer === "route") {
-        // 后画的路线采用分段虚线，共用路段仍能看到下方成员的颜色。
-        for (const path of paths) stroke(path, "#fff", 7);
-        paths.forEach((path, i) => {
-          ctx.globalAlpha = focus < 0 || i === focus ? 1 : 0.22;
-          stroke(path, colors[i], 4, i ? [10 + i * 2, 5 + i] : []);
-        });
-        ctx.globalAlpha = 1;
-        if (paths[focus]) stroke(paths[focus], colors[focus], 5);
+    ctx.save();
+    ctx.translate(x - size / 2, y - size / 2);
+    ctx.scale(size / 24, size / 24);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.9;
+    ctx.stroke(shapes.get(type));
+    ctx.restore();
+  }
+  function pin(x, y, size, type) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(size / 22, size / 22);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-15.56, -15.44);
+    ctx.arc(0, -31, 22, Math.PI * 0.75, Math.PI * 2.25);
+    ctx.closePath();
+    ctx.fillStyle = "#233f69";
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 2.5;
+    ctx.fill();
+    ctx.stroke();
+    glyph(type || "pin", 0, -31, 25, "#fff");
+    ctx.restore();
+  }
+  // 只取项目已有的设施和校门坐标。地标标签不作为会合候选点。
+  const landmarks = [
+    ["福州大学旗山校区第二田径场", "第二田径场"],
+    ["福州大学医院旗山校区门诊部", "校医院"],
+    ["福州大学旗山校区健身馆", "健身馆"],
+    ["福州大学旗山校区篮球场", "篮球场"],
+    ["福州大学旗山校区宏晖文体综合馆", "宏晖文体综合馆"],
+    ["福州大学旗山校区游泳池", "游泳馆"],
+    ["宅客超市(福大店)", "宅客超市"],
+    ["悦动健身俱乐部", "悦动健身"],
+    ["拾里水岸漫街", "拾里水岸漫街"],
+    ["国飞诊所", "国飞诊所"],
+    ["大梦书屋(福州大学店)", "大梦书屋"],
+  ]
+    .map(([name, title]) => ({ point: M.facilities.find((f) => f.name === name), title }))
+    .concat(M.dorms.filter((d) => d.kind === "gate").map((point) => ({ point, title: point.name })));
+  function drawLandmarks(reserved, dark, omitted) {
+    if (k < 1.75 || w < 620) return;
+    const palette = { medical: "#be746f", sports: "#759d92", commerce: "#8a79a0" };
+    ctx.save();
+    ctx.font = '500 13px "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = dark ? "#ccdae9" : "#53677a";
+    ctx.textAlign = "left";
+    for (const { point, title } of landmarks) {
+      if (!point) continue;
+      const [x, y] = xy(node(point.node));
+      const size = ctx.measureText(title).width,
+        reverse = x < w * 0.2 || x > w * 0.82;
+      const edge = reverse ? x - size - 15 : x + 15;
+      const mid = x + ((reverse ? -1 : 1) * (size + 5)) / 2,
+        len = size / 2 + 15;
+      if (mid - len < 4 || mid + len > w - 4 || y < 16 || y > h - 16) continue;
+      if (reserved.some(([a, b, rx, ry]) => Math.abs(a - mid) < rx + len && Math.abs(b - y) < ry + 12))
+        continue;
+      reserved.push([mid, y, len, 11]);
+      omitted.add(title);
+      dot(ctx, x, y, palette[point.type] || "#8099ae", 10);
+      glyph(point.type || "pin", x, y, 14, "#fff");
+      ctx.fillStyle = dark ? "#ccdae9" : "#53677a";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = dark ? "#172333" : "#ffffffea";
+      ctx.strokeText(title, edge, y);
+      ctx.fillText(title, edge, y);
+    }
+    ctx.restore();
+  }
+  function roadLabels(reserved, mark, ink, bg, muted) {
+    const small = w < 550,
+      radius = small ? 14 : 18,
+      size = small ? 12 : 14;
+    const font = (n) => "600 " + n + 'px "Microsoft YaHei",sans-serif';
+    function clip(t, max) {
+      if (ctx.measureText(t).width <= max) return t;
+      let s = "";
+      for (const ch of t) {
+        if (ctx.measureText(s + ch + "…").width > max) break;
+        s += ch;
+      }
+      return s + "…";
+    }
+    const within = (x, y, rx, ry) => x - rx > 4 && y - ry > 4 && x + rx < w - 4 && y + ry < h - 4;
+    const free = (x, y, rx, ry) =>
+      within(x, y, rx, ry) &&
+      !reserved.some(([a, b, u, v]) => Math.abs(x - a) < rx + u + 2 && Math.abs(y - b) < ry + v + 2);
+    const group = new Map();
+    const members = r.team.map((p, i) => {
+      const id = p.origin.node,
+        [ax, ay] = xy(node(id));
+      const count = r.team.filter((t) => t.origin.node === id).length;
+      const rank = group.get(id) || 0;
+      group.set(id, rank + 1);
+      const angle = (2 * Math.PI * rank) / count - Math.PI / 2;
+      const ring =
+        count > 1 || mark?.f.node === id
+          ? Math.max(mark?.f.node === id ? 75 : 34, (count * (radius + 2)) / 3)
+          : 0;
+      const x = ax + ring * Math.cos(angle),
+        y = ay + ring * Math.sin(angle);
+      reserved.push([x, y, radius, radius]);
+      return { x, y, i, name: p.origin.name };
+    });
+    if (mark) {
+      const [x, y] = xy(node(mark.f.node)),
+        rad = small ? 16 : 21,
+        center = y - rad * 1.41;
+      const sx = small ? 12 : 16;
+      ctx.font = font(sx);
+      const title = clip(mark.f.name, Math.min(w * 0.38, small ? 126 : 190));
+      const width = ctx.measureText(title).width + (small ? 20 : 30),
+        height = small ? 30 : 65;
+      const gap = width / 2 + rad + 8;
+      const opts = [
+        [x + gap, center],
+        [x - gap, center],
+        [x, center - rad - height / 2 - 8],
+        [x, y + height / 2 + 10],
+      ];
+      const chosen = opts.find(([a, b]) => free(a, b, width / 2, height / 2));
+      if (chosen) {
+        const [a, b] = chosen;
+        bubble(a, b, width, height, small ? 7 : 10, bg);
+        reserved.push([a, b, width / 2, height / 2]);
+        ctx.fillStyle = ink;
+        ctx.textAlign = "left";
+        const left = a - width / 2 + (small ? 10 : 15);
+        ctx.fillText(title, left, b - (small || !arrival ? 0 : 11));
+        if (!small && arrival) {
+          ctx.font = '13px "Microsoft YaHei",sans-serif';
+          ctx.fillStyle = muted;
+          ctx.fillText(arrival + " 会合", left, b + 12);
+        }
+        ctx.textAlign = "center";
+      }
+      pin(x, y, rad, mark.f.type);
+      reserved.push([x, center, rad, rad + 5]);
+    }
+    // 标签靠近出发点。局部过密时保留字母，优先保证目的地和出发点可见。
+    for (const { x, y, i, name } of members) {
+      ctx.font = font(size);
+      const title = clip(name, small ? 80 : 140);
+      const length = ctx.measureText(title).width + 18;
+      const height = small ? 25 : 32;
+      const side = x >= w / 2 ? 1 : -1;
+      const dir = [side, -side].find((s) =>
+        free(x + s * (radius + length / 2 + 3), y, length / 2, height / 2),
+      );
+      if (dir) {
+        const mid = x + dir * (radius + length / 2);
+        bubble(x + (dir * (length + radius)) / 2, y, length + radius, height, height / 2, bg);
+        ctx.fillStyle = ink;
+        ctx.fillText(title, mid, y + 0.5);
+        reserved.push([mid, y, length / 2, height / 2]);
+      }
+      dot(ctx, x, y, colors[i], radius, String.fromCharCode(65 + i));
+    }
+    if (!mark || layer !== "route") return;
+    // 分钟标签优先放在路线起段，避让已有气泡，拥挤位置不重复显示。
+    pixels.forEach((points, i) => {
+      if (points.length < 2) return;
+      const title = mark.times[i].toFixed(1) + " 分";
+      ctx.font = font(small ? 11 : 13);
+      const width = ctx.measureText(title).width + 14,
+        height = small ? 22 : 26;
+      const side = i % 2 ? 1 : -1;
+      for (const f of [0.3, 0.45, 0.65, 0.2, 0.8]) {
+        const t = mark.times[i] * f;
+        const j = paths[i].findIndex((p) => p.time >= t);
+        if (j < 1) continue;
+        const a = points[j - 1],
+          b = points[j],
+          q = (t - paths[i][j - 1].time) / (paths[i][j].time - paths[i][j - 1].time || 1);
+        const dx = b[0] - a[0],
+          dy = b[1] - a[1],
+          x = a[0] + dx * q,
+          y = a[1] + dy * q;
+        const off = Math.abs(dx) > Math.abs(dy) ? [0, side * (height / 2 + 6)] : [side * (width / 2 + 7), 0];
+        for (const d of [1, -1]) {
+          const px = x + d * off[0],
+            py = y + d * off[1];
+          if (!free(px, py, width / 2, height / 2)) continue;
+          bubble(px, py, width, height, 6, bg);
+          ctx.fillStyle = bg === "#fff" ? ["#305d98", "#99511f", "#755294"][i] || colors[i] : ink;
+          ctx.fillText(title, px, py);
+          reserved.push([px, py, width / 2, height / 2]);
+          return;
+        }
+      }
+    });
+  }
+  function draw() {
+    if (!r || !canvas.clientWidth || !w || !h) return;
+    const dark = document.documentElement.dataset.theme === "dark";
+    const bg = dark ? "#203248" : "#fff",
+      ink = dark ? "#eef5ff" : "#1c324d",
+      muted = dark ? "#c6d1e3" : "#566982";
+    const exporting = ctx.canvas !== canvas;
+    ctx.lineCap = ctx.lineJoin = "round";
+    AtlasMap.base(ctx, w, h, k, cx, cy);
+    const reserved = [],
+      omitted = new Set();
+    if (!exporting) {
+      const ruler = document.getElementById("meScale");
+      if (ruler) AtlasMap.ruler(ruler, k);
+      const box = canvas.getBoundingClientRect();
+      for (const control of document.querySelectorAll(
+        "#meLayers,#meExpand,#meMapNote,#mePlayer,#meLegend,.m-zoom,#meScale",
+      )) {
+        const rect = control.getBoundingClientRect();
+        if (!rect.width || !rect.height) continue;
+        reserved.push([
+          rect.x - box.x + rect.width / 2,
+          rect.y - box.y + rect.height / 2,
+          rect.width / 2,
+          rect.height / 2,
+        ]);
       }
     }
-    for (const d of picking ? pickList : M.dorms) {
-      const [x, y] = xy(node(d.node));
-      if (!picking && k < 1.6) continue;
-      if (picking) {
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "12px Microsoft YaHei";
+    if (picking) {
+      AtlasMap.names(ctx, w, h, k, cx, cy, reserved);
+      for (const d of pickList) {
+        const [x, y] = xy(node(d.node));
         if (x < 0 || x > w || y < 0 || y > h) continue;
         if (d.kind === "building" || d.kind === "gate")
-          dot(ctx, x, y, "#246874", 11, d.number ? String(d.number) : "门" + (d.id + 1));
+          dot(ctx, x, y, "#315984", 11, d.number ? String(d.number) : "门" + (d.id + 1));
         else {
-          dot(ctx, x, y, d.kind === "plan" ? "#8054ba" : "#007b72", k < 1 ? 4 : 6);
+          dot(ctx, x, y, d.kind === "plan" ? "#8054ba" : "#3975a9", k < 1 ? 4 : 6);
           if (k >= 4 || pickList.length <= 15) {
             ctx.lineWidth = 3;
             ctx.strokeStyle = bg;
-            ctx.strokeText(d.name, x, y - 15);
+            ctx.strokeText(d.name, x, y - 16);
             ctx.fillStyle = ink;
-            ctx.fillText(d.name, x, y - 15);
+            ctx.fillText(d.name, x, y - 16);
           }
         }
-      } else {
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = bg;
-        ctx.strokeText(d.number || d.name, x, y);
-        ctx.fillStyle = ink;
-        ctx.fillText(d.number || d.name, x, y);
       }
-    }
-    if (!picking) {
+    } else {
+      if (layer !== "route") coverage();
       const mark = selected?.max <= phase ? selected : r.choices.fair[0];
-      const counts = new Map();
-      r.team.forEach((p, i) => {
-        const id = p.origin.node,
-          [x, y] = xy(node(id)),
-          offset = counts.get(id) || 0;
-        const count = r.team.filter((t) => t.origin.node === id).length;
-        const angle = (2 * Math.PI * offset) / count - Math.PI / 2;
-        const radius = count > 1 || mark?.f.node === id ? Math.max(30, count * 4) : 0;
-        dot(
-          ctx,
-          x + radius * Math.cos(angle),
-          y + radius * Math.sin(angle),
-          badges[i],
-          12,
-          String.fromCharCode(65 + i),
-          bg,
-          badgeInk,
-        );
-        counts.set(id, offset + 1);
-      });
-      if (mark && mark.max <= phase) {
-        const [x, y] = xy(node(mark.f.node));
-        dot(ctx, x, y, "#a45904", 14, "★");
+      for (const row of r.rows) {
+        if (row.max > phase || row === mark) continue;
+        const [x, y] = xy(node(row.f.node));
+        if (x < 0 || y < 0 || x > w || y > h) continue;
+        dot(ctx, x, y, layer === "route" ? "#7293b6" : "#23598d", layer === "route" ? 3.3 : 4.5, "", bg);
       }
+      if (layer === "route") {
+        const { lines, width } = routePixels();
+        pixels = lines;
+        drawRoutes(lines, width, bg);
+        // 给路线保留标注避让空间，限定采样的像素范围以适应大幅放大。
+        for (const line of lines) {
+          for (let j = 1; j < line.length; j++) {
+            const [x, y] = line[j - 1],
+              [u, v] = line[j];
+            if (Math.max(x, u) < 0 || Math.min(x, u) > w || Math.max(y, v) < 0 || Math.min(y, v) > h)
+              continue;
+            const steps = Math.min(200, Math.ceil(Math.hypot(x - u, y - v) / 10));
+            for (let t = 0; t < steps; t++)
+              reserved.push([x + ((u - x) * t) / steps, y + ((v - y) * t) / steps, 3, 3]);
+          }
+        }
+      }
+      roadLabels(reserved, mark?.max <= phase ? mark : null, ink, bg, muted);
+      if (layer === "route" && !exporting) drawLandmarks(reserved, dark, omitted);
+      AtlasMap.names(ctx, w, h, k, cx, cy, reserved, layer === "route", omitted);
     }
-    move(elapsed);
+    if (!exporting) move(elapsed);
   }
   function move(time) {
     elapsed = time;
@@ -260,18 +463,17 @@ window.MeetMap = function (canvas, overlay, onPick) {
     if (layer !== "route" || picking || time <= 0) return;
     paths.forEach((path, i) => {
       const j = path.findIndex((n) => n.time > time);
-      if (j < 1) return;
-      const a = path[j - 1],
-        b = path[j],
-        q = (time - a.time) / (b.time - a.time);
+      if (j < 1 || !pixels[i]) return;
+      const a = pixels[i][j - 1],
+        b = pixels[i][j];
+      const q = (time - path[j - 1].time) / (path[j].time - path[j - 1].time);
       dot(
         anim,
-        ...xy({ x: a.x + (b.x - a.x) * q, y: a.y + (b.y - a.y) * q }),
-        badges[i],
-        9,
+        a[0] + (b[0] - a[0]) * q,
+        a[1] + (b[1] - a[1]) * q,
+        colors[i],
+        11,
         String.fromCharCode(65 + i),
-        badgeInk,
-        badgeInk,
       );
     });
   }
@@ -342,7 +544,7 @@ window.MeetMap = function (canvas, overlay, onPick) {
     const img = document.createElement("canvas");
     img.width = 1392;
     img.height = 840;
-    const old = [ctx, w, h, k, cx, cy];
+    const old = [ctx, w, h, k, cx, cy, pixels];
     try {
       ctx = img.getContext("2d");
       ctx.scale(2, 2);
@@ -350,7 +552,7 @@ window.MeetMap = function (canvas, overlay, onPick) {
       h = 420;
       fit(true);
     } finally {
-      [ctx, w, h, k, cx, cy] = old;
+      [ctx, w, h, k, cx, cy, pixels] = old;
     }
     return img;
   }
@@ -366,7 +568,8 @@ window.MeetMap = function (canvas, overlay, onPick) {
       pickList = kind === "base" ? M.dorms : B.searchOrigins("", kind);
       fit();
     },
-    show(result, row, mode, pick) {
+    show(result, row, mode, pick, time) {
+      arrival = time || document.getElementById("meArrival")?.value || "";
       pickList = M.dorms;
       r = result;
       selected = row;
