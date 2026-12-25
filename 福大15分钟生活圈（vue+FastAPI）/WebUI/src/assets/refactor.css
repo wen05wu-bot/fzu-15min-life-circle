@@ -1,0 +1,13 @@
+/* Vue 组件新增的加载状态、点位选择和弹窗布局。底图和主布局沿用原样式。 */
+.app-status { margin: 3rem auto; max-width: 650px; padding: 1.5rem; }
+.analysis-status { font-size: .85rem; margin: .6rem 0; }
+.summary-error { color: var(--ink); }
+.origin-picker { margin-top: .55rem; }
+.origin-picker input, .origin-picker select { width: 100%; }
+.origin-picker .m-point-list { max-height: 180px; overflow: auto; }
+.origin-picker .m-point-list button { text-align: left; width: 100%; }
+.origin-picker .m-point-list small { display: block; }
+.process-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; margin-block: .75rem; }
+.process-metrics { display: flex; gap: .85rem; flex-wrap: wrap; }
+.m-disabled-map { opacity: .65; }
+.atlas-methods-link { cursor: pointer; }
