@@ -18,7 +18,7 @@ Category = Literal["food", "medical", "sports", "commerce", "culture"]
 Weight = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
 Limit = Annotated[float, Field(ge=1, le=120, allow_inf_nan=False)]
 Clock = Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]
-Origin = Annotated[int, Field(ge=0, lt=len(campus.ORIGINS))]
+Origin = Annotated[int, Field(ge=0, lt=len(campus.START_POINTS))]
 
 app = FastAPI(title="福大 15 分钟生活圈 API", version="1.0.0")
 app.add_middleware(GZipMiddleware, minimum_size=1024)
@@ -28,6 +28,9 @@ app.mount("/data", StaticFiles(directory=campus.DATA_DIR / "downloads"), name="d
 class Preferences(BaseModel):
     mode: Travel = "walk"
     weights: dict[Category, Weight]
+    minutes: Literal[5, 10, 15, 20] = 15
+    scope: Literal["all", "in"] = "all"
+    medical: Literal["all", "pharmacy", "clinic"] = "all"
 
     @model_validator(mode="after")
     def validate_weights(self):
@@ -38,6 +41,7 @@ class Preferences(BaseModel):
 
 class Analysis(Preferences):
     origin: Origin = 20
+    includeDistances: bool = True
     type: Category | None = None
 
 
@@ -48,6 +52,7 @@ class Simulation(Preferences):
 
 class Member(BaseModel):
     id: int
+    includeDistances: bool = True
     mode: Travel = "walk"
     limit: Limit = 15
     early: Clock | Literal[""] = ""
@@ -55,7 +60,7 @@ class Member(BaseModel):
 
 class Meeting(BaseModel):
     members: list[Member] = Field(min_length=2, max_length=8)
-    type: Literal["meal", "food", "chinese", "fast", "canteen", "drink", "sports",
+    type: Literal["meal", "food", "chinese", "fast", "library", "drink", "sports",
                   "commerce", "culture", "gate", "any"] = "meal"
     scope: Literal["all", "in", "out"] = "all"
     arrival: Clock = "18:30"
@@ -85,27 +90,29 @@ def health():
 
 @app.get("/api/catalog")
 def catalog(response: Response):
-    response.headers["Cache-Control"] = "public, max-age=3600"
+    response.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
     return {"types": campus.TYPES, "population": campus.POPULATION, "speeds": campus.SPEEDS,
             "purposes": meeting.PURPOSES, "strategies": meeting.STRATEGIES,
-            "inside": sorted(meeting.INSIDE)}
+            "inside": sorted(meeting.INSIDE), "version": campus.DATA["meta"]["version"]}
 
 
 @app.get("/api/geometry", response_class=FileResponse)
 def geometry():
     return FileResponse(campus.DATA_DIR / "campus.json", media_type="application/json",
-                        headers={"Cache-Control": "public, max-age=3600"})
+                        headers={"Cache-Control": "public, max-age=0, must-revalidate"})
 
 
 @app.post("/api/analysis")
 def analysis(request: Analysis):
-    return JSONResponse(json_safe(campus.analyze(request.origin, request.mode, request.type, request.weights)))
+    return JSONResponse(json_safe(campus.analyze(request.origin, request.mode, request.type, request.weights,
+                                         request.minutes, request.scope, request.medical, request.includeDistances)))
 
 
 @app.post("/api/simulation")
 def simulation(request: Simulation):
     try:
-        return JSONResponse(json_safe(campus.optimize(request.type, request.mode, request.weights, request.count)))
+        return JSONResponse(json_safe(campus.optimize(request.type, request.mode, request.weights, request.count,
+                                              request.minutes, request.scope, request.medical)))
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
 

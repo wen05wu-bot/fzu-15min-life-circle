@@ -7,13 +7,13 @@
   "gates": 5,
   "nodes": 17829,
   "edges": 18993,
-  "facilities": 1677,
+  "facilities": 1674,
   "categories": {
     "commerce": 443,
-    "medical": 221,
+    "medical": 217,
     "food": 845,
     "sports": 167,
-    "culture": 1
+    "culture": 2
   },
   "candidateCount": 24,
   "poiBufferMeters": 3000,
@@ -23,7 +23,7 @@
   "maxGateSnap": 0.2,
   "maxPoiSnap": 149.8,
   "components": 24,
-  "unreachablePois": 113,
+  "unreachablePois": 107,
   "populationAvailable": false,
   "countsBeforeSnap": {
     "commerce": 451,
@@ -101,7 +101,7 @@
     64
   ],
   "assumedUrbanSegments": 141,
-  "surroundingMethod": "原始OSM周边道路和POI；截图对照。旗山大道中心线仅作为可关闭的城市道路通行假设，未核实人行道与过街条件。",
+  "surroundingMethod": "保留现有路网及标记的补全路段。仅校内按设施位置筛选，不限制路线经过校外。",
   "northeastSupplement": {
     "roadLines": 144,
     "labels": 31,
@@ -114,5 +114,15 @@
     "assumedSegments": 29,
     "gate1ReachableFacilitiesBefore": 69,
     "gate1ReachableFacilitiesAfter": 69
-  }
+  },
+  "version": "qishan-20261226-1",
+  "campusCategories": {
+    "sports": 14,
+    "commerce": 13,
+    "food": 77,
+    "medical": 2,
+    "culture": 2
+  },
+  "libraryNote": "图书馆东侧环路人行道参考点，未核实实际入口",
+  "facilityNotes": "保留历史编号，移除 4 条动物医疗记录。图书馆计入文化设施，可作个人和会合起点，不纳入 69 个等权起点。"
 }

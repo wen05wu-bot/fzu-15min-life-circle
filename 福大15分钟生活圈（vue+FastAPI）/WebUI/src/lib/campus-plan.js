@@ -47,7 +47,25 @@ export const CampusPlan = (() => {
 
 
   // Generalised vectors transcribed in two independent plan frames, 3287 x 3072 reference.
+  // 首次绘制时保存教学区建筑轮廓的世界坐标，只作点选识别，不参与路径计算。
+  const shapes = []
+  function identify(x, y) {
+    if (!shapes.length) return
+    const hit = shapes.find(s => s.context.isPointInPath(s.path, x, y, "evenodd"))
+    if (!hit) return
+    if (hit.planned) return "规划建筑"
+    if (hit.name) return hit.name
+    const nearest = labels.reduce((best, [a,b,title]) => {
+      const distance = Math.hypot(a-x,b-y)
+      return distance < best.distance ? { distance, title } : best
+    }, { distance: 35, title: "教学区建筑" })
+    return nearest.title
+  }
   function paint(c) {
+    const capture = !shapes.length && typeof c.getTransform === "function" && typeof Path2D.prototype.addPath === "function"
+    const inverse = capture && c.getTransform().inverse()
+    const context = capture && document.createElement("canvas").getContext("2d")
+    let buildingName = ""
     const transforms = [
       [0.1422, -0.0022, 0.0017, 0.143, 320.6, 161.9],
       [0.1434, -0.0029, 0.002, 0.143, 272.35, 157.3],
@@ -344,6 +362,11 @@ export const CampusPlan = (() => {
       const path = new Path2D(d);
       c.save();
       const planned = tone === proposed;
+      if (capture) {
+        const world = new Path2D()
+        world.addPath(path, inverse.multiply(c.getTransform()))
+        shapes.push({ path: world, name: buildingName, context, planned })
+      }
       if (!planned) {
         c.translate(1.5, 3);
         c.fillStyle = "#70829447";
@@ -416,10 +439,12 @@ export const CampusPlan = (() => {
       c.restore();
     }
     building("M779 736C779 713 814 709 817 732C820 752 786 760 779 736Z");
+    buildingName = "晋江楼"
     // 晋江楼有内院和塔楼，不能以两条平行矩形代替。
     building("M1147 910L1241 882L1285 903L1308 983L1255 998L1250 984L1210 995L1191 931L1154 942Z M1227 935L1263 925L1276 965L1239 976Z");
     building("M1191 923L1240 908L1253 950L1203 965Z",publicHall);
     seam("M1153 926L1242 900L1275 917L1295 984");
+    buildingName = "公共教学楼"
     // 公共教学楼沿内外环错落展开，横跨院落处只画窄连廊。
     link("M453 1196L462 1198L460 1270H450Z M503 1205L512 1207L509 1342L500 1344Z M475 1280H482L489 1334L481 1335Z M485 1140L494 1146L480 1199L471 1197Z M526 1103L563 1066L568 1071L533 1112Z M549 1085L579 1108L567 1125L538 1103Z M563 1120L543 1157L534 1151L555 1116Z");
     building("M439 1181L469 1187L468 1192L501 1199L504 1192L538 1199L534 1220L435 1201Z M426 1264L527 1262L527 1284L427 1287Z M437 1342L530 1316L536 1338L520 1342L518 1338L510 1340L511 1345L443 1364Z M444 1230H462V1248H444Z",publicHall);
@@ -428,6 +453,7 @@ export const CampusPlan = (() => {
     building("M509 1047L524 1032L558 1065L565 1058L571 1064L566 1070L596 1099L580 1116Z M554 1053Q595 1009 656 992L662 1008Q609 1024 567 1066Z M675 987Q727 974 790 980L788 998Q733 992 681 1003Z M609 1069Q637 1046 670 1038L675 1052Q643 1063 617 1083Z M690 1033Q739 1022 783 1026L782 1041Q737 1038 695 1047Z M571 987L589 977L606 1004L588 1014Z M633 961L651 955L660 981L642 987Z M686 945L705 942L709 968L690 971Z M746 938H768V964H746Z",publicHall);
     seam("M601 1017L608 1030 M650 995L655 1009 M712 980L714 994 M753 979V994 M702 1029L704 1042");
     building("M870 934L914 952L902 984L885 977L890 962L873 955L864 970L856 966Z", proposed);
+    buildingName = "图书馆"
     // 图书馆三角形翼楼、核心筒和内庭。东门中轴为景观铺地。
     render("M944 1195L1201 1119L1216 1145L951 1220Z","#e7e3d9","#d6d0c3",1);
     for(let i=0;i<5;i++) slab(970+i*53,1200-i*15.6,44,14,-16,"#d3e3d0","#fafaf6",1);
@@ -439,6 +465,7 @@ export const CampusPlan = (() => {
 
     c.save();
     c.translate(1200,1450);
+    buildingName = ""
     // 艺术中心按总图规划轮廓表示，保留素质教育基地的曲面庭院。
     building("M395 95L532 54L585 83L535 180L408 138Z",proposed);
     building("M365 263L386 266Q394 224 437 218Q471 212 496 246Q471 268 432 261Q407 257 407 284L421 300L412 311L392 293L368 298Z M411 242Q444 214 471 244Q440 256 411 242Z M444 303L458 301L460 320L446 322Z",office);
@@ -482,7 +509,7 @@ export const CampusPlan = (() => {
     end();
   }
 
-  return { paint, centres, colors, labels };
+  return { paint, centres, colors, labels, identify };
 })();
 
 

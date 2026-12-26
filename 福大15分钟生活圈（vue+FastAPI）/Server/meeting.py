@@ -7,13 +7,13 @@ from campus import DATA, NODES, ORIGINS, FACILITIES, CANDIDATES, SPEEDS, distanc
 
 PURPOSES = {
     "meal": "约饭", "food": "全部餐饮", "chinese": "中餐", "fast": "快餐",
-    "canteen": "食堂", "drink": "饮品", "sports": "运动", "commerce": "购物",
+    "library": "图书馆", "drink": "饮品", "sports": "运动", "commerce": "购物",
     "culture": "书屋", "gate": "校门集合", "any": "全部设施",
 }
 STRATEGIES = {"fair": "公平", "efficient": "效率", "sync": "同步"}
 FILTERS = {
     "meal": re.compile("中餐厅|快餐厅"), "chinese": re.compile("中餐厅"),
-    "fast": re.compile("快餐厅"), "canteen": re.compile("食堂|餐厅.*食堂"),
+    "fast": re.compile("快餐厅"),
     "drink": re.compile("咖啡|奶茶|茶饮|饮品|冷饮|果汁|茶坊|茶艺|蜜雪|瑞幸|茶百道"),
 }
 GATES = [{**d, "id": -1 - d["id"]} for d in ORIGINS if d["kind"] == "gate"]
@@ -45,10 +45,12 @@ def places(purpose, scope):
     for f in FACILITIES:
         if scope != "all" and (f["id"] in INSIDE) != (scope == "in"):
             continue
-        if purpose in ("any", f["type"]):
+        if f.get("library") and purpose == "culture":
+            continue
+        if purpose in ("any", f["type"]) or (purpose == "library" and f.get("library")):
             yield f
         elif pattern and f["type"] == "food":
-            text = f["category"] + (f["name"] if purpose in ("drink", "canteen") else "")
+            text = f["category"] + (f["name"] if purpose == "drink" else "")
             if pattern.search(text):
                 yield f
 
@@ -117,6 +119,10 @@ def solve(config):
             "gap": maximum - min(times), "departures": [clock(arrival - config.buffer - t) for t in times],
         })
 
+    # 仅当客户端未缓存这个起点和出行方式时，才回传路网距离。
+    for member, point in zip(config.members, team):
+        if not getattr(member, "includeDistances", True):
+            point.pop("ds")
     ranked = {key: rank(rows, key, config.extra) for key in STRATEGIES}
     front = []
     best = inf

@@ -1,3 +1,7 @@
+import * as RouteTools from './route-tools'
+import { include } from './circle'
+import { CampusPlan } from './campus-plan'
+import { meetingGeometry } from './meeting-geometry'
 import { AtlasMap } from './atlas-map'
 import { uiIcon } from './icons'
 import { esc, fixed, objectiveNames } from './format'
@@ -26,8 +30,8 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
   }
   function focusDefault(draw = true) {
     if (isPersonal()) {
-      const n = M.nodes[M.dorms[state.dorm].node];
-      const span = state.mode === "bike" ? 550 : 310;
+      const n = M.nodes[M.origins[state.dorm].node];
+      const span = (state.mode === "bike" ? 550 : 310) * Math.max(0.55, state.minutes / 15);
       fitMap(n.x, n.y, span * 0.86, span, draw);
     } else if (mobileLayout.matches) fitMap(463, 442, 320, 312, draw);
     else fitMap(486, 403, 355, 351, draw);
@@ -126,14 +130,23 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
   }
   let areaCache = {},
     pins = [];
+  let visibleBuildings = []
+  const libraryStart = M.origins.find(d => d.library)
+  const trip = RouteTools.create({
+    map: $("map"), info: $("routeInfo"), state, applyViewport,
+    selectOrigin: () => selectDorm(libraryStart.id)
+  })
+  let geometry
   function drawMap() {
+    trip.clear()
+    $("mapPopup").hidden = true
     const personal = isPersonal(),
       mode = state.mode;
     const plan = state.view === "simulation" ? state.simulation?.plans[state.plan] : null;
     const metrics = plan?.metrics || getAnalysis()?.metrics;
-    const origin = M.dorms[state.dorm],
+    const origin = M.origins[state.dorm],
       ds = getAnalysis()?.distances,
-      limit = 15 * M.speeds[mode];
+      limit = state.minutes * M.speeds[mode];
     const filter = getWeights();
     const covered = getAnalysis()?.coveredFacilityIds;
     if (!ds || !metrics || !covered) {
@@ -146,7 +159,7 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
     $("mapPlanBanner").hidden = !plan;
     if (plan)
       $("mapPlanBanner").innerHTML =
-        `<strong>${objectiveNames[state.plan]}</strong>　${plan.noNeed ? esc(plan.message) : "新增 " + plan.points.length + " 个 · 覆盖率 " + fixed(metrics.coverage) + "%"}`;
+        `<strong>${objectiveNames[state.plan]}</strong>　${plan.noNeed ? esc(plan.message) : "新增 " + plan.points.length + " 个 · 覆盖率 " + fixed(metrics.coverage) + "% · 新增覆盖 " + plan.newCovered + " 个"}`;
     $("layers").textContent = personal ? "可达范围" : "覆盖情况";
     $("layers").setAttribute("aria-pressed", state.layer);
     $("facilitiesMode").setAttribute("aria-pressed", !state.layer);
@@ -154,12 +167,13 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
     legend.innerHTML = !state.layer
       ? '<i class="key-facility"></i>现有设施'
       : personal
-        ? `<i class="key-range"></i>${mode === "walk" ? "步行" : "骑行"} 15 分钟可达范围示意`
-        : '<i class="yes"></i>15 分钟内可达<i class="no"></i>超时或不连通';
+        ? `<i class="key-range"></i>${mode === "walk" ? "步行" : "骑行"} ${state.minutes} 分钟可达范围示意`
+        : (plan ? '<i class="yes"></i>原已覆盖<i class="improved"></i>新增覆盖<i class="no"></i>未覆盖'
+          : '<i class="yes"></i>' + state.minutes + ' 分钟内可达<i class="no"></i>超时或不连通');
     if (plan?.points.length) legend.innerHTML += '<i class="proposed"></i>推荐点';
     let s = "";
     if (personal && state.layer) {
-      const key = origin.id + mode;
+      const key = origin.id + mode + "-" + state.minutes;
       if (areaCache.key !== key) areaCache = { key, markup: reachArea(ds, limit) };
       s = areaCache.markup;
     }
@@ -171,15 +185,16 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
     const facilities = M.facilities
       .filter(
         (f) =>
-          filter[f.type] &&
+          include(f,state) && filter[f.type] &&
           (!state.layer ||
             (personal ? ds[f.node] <= limit : covered.has(f.id))),
       )
       .sort((a, b) => ds[a.node] - ds[b.node]);
     for (const f of facilities) {
+      if (personal && origin.library && f.library) continue;
       const nearest = !named.has(f.type);
       named.add(f.type);
-      const label = personal ? nearest && ds[f.node] <= limit : facilities.length === 1;
+      const label = personal ? nearest && ds[f.node] <= limit : facilities.length <= 2;
       const short = f.name.split(/[（(]/)[0];
       const name = short.length > 10 ? short.slice(0, 9) + "…" : short;
       pin(
@@ -195,15 +210,17 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
     }
     if (!personal && state.layer)
       for (const d of M.dorms) {
-        const ok = metrics.times[d.id] !== null && metrics.times[d.id] <= 15;
+        const ok = metrics.times[d.id] !== null && metrics.times[d.id] <= state.minutes;
+        const previous = plan?.metrics && state.simulation.base.times[d.id];
+        const gain = plan && ok && (!Number.isFinite(previous) || previous > state.minutes);
         const label = d.number || "门" + (d.id + 1);
         pin(
           d.node,
           "dorm",
           d.id,
-          d.name + " · " + (ok ? "可达" : "未覆盖"),
+          d.name + " · " + (gain ? "新增覆盖" : ok ? "可达" : "未覆盖"),
           `<circle r="${d.number ? 8 : 11}"/><text text-anchor="middle" y="3.6">${label}</text>`,
-          "origin " + (ok ? "yes" : "no"),
+          "origin " + (gain ? "improved" : ok ? "yes" : "no"),
         );
       }
     if (personal) {
@@ -222,7 +239,7 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
         "dorm",
         origin.id,
         origin.name,
-        `<circle r="21" opacity=".18"/><circle r="10"/><rect x="-40" y="25" width="80" height="30" rx="8"/><text y="45" text-anchor="middle">${esc(origin.name)}</text>`,
+        `<circle r="21" opacity=".18"/><circle r="10"/><rect x="-${origin.library ? 60 : 40}" y="25" width="${origin.library ? 120 : 80}" height="30" rx="8"/><text y="45" text-anchor="middle">${esc(origin.name)}</text>`,
         "active-origin",
       );
     }
@@ -257,12 +274,49 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
       .sort((a, b) => a.priority - b.priority);
     applyViewport();
   }
+  function libraryActions() {
+    const panel = $("mapPopup")
+    const button = document.createElement("button")
+    button.className = "text-button"
+    button.textContent = "从图书馆出发"
+    button.onclick = () => selectDorm(libraryStart.id)
+    panel.append(button)
+  }
   function showFacility(f) {
-    const time = (getAnalysis()?.distances[f.node] ?? Infinity) / M.speeds[state.mode];
-    popup(
-      esc(f.name),
-      `${M.dorms[state.dorm].name}出发 · ${state.mode === "walk" ? "步行" : "骑行"} ${fixed(time)} 分钟<br>${!Number.isFinite(time) ? "路网不连通" : time <= 15 ? "15 分钟内可达" : "超过 15 分钟"}`,
-    );
+    if (!f) return
+    const origin = M.origins[state.dorm]
+    const mode = state.mode, ds = getAnalysis()?.distances, speed = M.speeds[mode]
+    if (!ds) return
+    const time = ds[f.node] / speed
+    if (isPersonal() && Number.isFinite(time)) {
+      $("mapPopup").hidden = true
+      const route = (geometry ??= meetingGeometry(M)).route({ origin, ds, mode, speed }, f.node)
+      trip.show(origin, f, route, ds[f.node], speed)
+      return
+    }
+    const details = [f.inside ? "校内" : "校外"]
+    if (f.library) details.push("东侧环路参考点，入口未实测")
+    if (f.type === "medical") details.push(f.services.map(s => s === "clinic" ? "医院与诊所" : "药房").join("、"))
+    if (isPersonal()) details.push("当前路网不连通")
+    else if (Number.isFinite(time)) details.push(esc(origin.name) + "出发 · " +
+      (mode === "walk" ? "步行" : "骑行") + " " + fixed(time) + " 分钟")
+    popup(esc(f.name), details.join(" · "))
+    if (f.library) libraryActions()
+  }
+  function inspectBuilding(e) {
+    const map = $("map"), box = map.getBoundingClientRect()
+    const px = e.clientX - box.left, py = e.clientY - box.top
+    const label = visibleBuildings.find(t => Math.abs(px-t.px) <= t.dx && Math.abs(py-t.py) <= t.dy)
+    const matrix = map.getScreenCTM()
+    if (!matrix || matrix.a <= 0.6) return
+    const world = new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse())
+    const name = label?.text || CampusPlan.identify(world.x,world.y)
+    if (!name) {
+      $("mapPopup").hidden = true
+      return
+    }
+    if (name === "图书馆") return showFacility(M.facilities.find(f => f.library))
+    popup(esc(name), "校园总平面图参考位置 · 建筑入口未核实")
   }
   /* 用标记元素的 data 属性区分出发点、现有设施和推荐点，供鼠标与键盘共用。 */
   function markerAction(target) {
@@ -272,7 +326,7 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
       selectDorm(+g.dataset.dorm);
       return;
     }
-    if (g.dataset.facility != null) showFacility(M.facilities[+g.dataset.facility]);
+    if (g.dataset.facility != null) showFacility(M.facilityById.get(+g.dataset.facility));
     if (g.dataset.proposed !== void 0) {
       const p = M.candidates[Number(g.dataset.proposed)],
         plan = state.simulation.plans[state.plan],
@@ -284,7 +338,9 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
     }
   }
   $("map").addEventListener("click", (e) => {
-    if (!drag?.moved) markerAction(e.target);
+    if (drag?.moved) return
+    if (e.target.closest(".map-marker")) markerAction(e.target)
+    else inspectBuilding(e)
   });
   $("map").addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -310,7 +366,7 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
     const reserved = [];
     const bounds = map.getBoundingClientRect();
     for (const el of element.querySelectorAll(
-      ".map-tools,.map-switch,.map-legend,#mapPlanBanner:not([hidden]),#leaveMap:not([hidden])",
+      ".map-tools,.map-switch,.map-legend,#routeInfo:not([hidden]),#mapPlanBanner:not([hidden]),#leaveMap:not([hidden])",
     )) {
       const b = el.getBoundingClientRect();
       reserved.push([
@@ -330,7 +386,7 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
         switch (p.priority) {
           case 0:
             reserved.push([px, py, 19, 19]);
-            if (p.el.classList.contains("active-origin")) reserved.push([px, py + 39, 43, 17]);
+            if (p.el.classList.contains("active-origin")) reserved.push([px, py + 39, p.el.dataset.dorm === String(libraryStart.id) ? 64 : 43, 17]);
             break;
           case 1:
             if (p.offset) {
@@ -397,10 +453,10 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
       const display = show ? "" : "none";
       if (p.el.style.display !== display) p.el.style.display = display;
     }
-    baseMap.names(ctx, w, h, k, x, y, reserved);
+    visibleBuildings = baseMap.names(ctx, w, h, k, x, y, reserved);
   }
   function zoomIn() {
-    state.zoom = Math.min(10, state.zoom + 0.6);
+    state.zoom = Math.min(16, state.zoom + 0.6);
     applyViewport();
   };
   function zoomOut() {
@@ -414,6 +470,16 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
   
   /* 从地名或标记按下时仍允许拖图，超过 4 个屏幕像素后不再触发选点。 */
   let drag = null;
+  const stopPinch = RouteTools.pinch($("map"), () => { drag = null }, (from,to,factor) => {
+    const w = $("map").clientWidth, h = $("map").clientHeight
+    const old = state.zoom * h / 740
+    state.zoom = Math.min(16,Math.max(0.5,state.zoom * factor))
+    const next = state.zoom * h / 740
+    state.panX += (from.x - w/2) / old - (to.x - w/2) / next
+    state.panY += (from.y - h/2) / old - (to.y - h/2) / next
+    applyViewport()
+  })
+
   $("map").addEventListener("pointerdown", (e) => {
     if (!e.isPrimary || e.button !== 0) return;
     e.preventDefault();
@@ -469,7 +535,7 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
       const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? map.clientHeight : 1);
       const nextZoom = Math.max(
         0.5,
-        Math.min(10, oldZoom * Math.exp(-Math.max(-200, Math.min(200, delta)) * 2e-3)),
+        Math.min(16, oldZoom * Math.exp(-Math.max(-200, Math.min(200, delta)) * 2e-3)),
       );
       const ratio = oldZoom / nextZoom;
       state.panX = anchor.x + (500 + state.panX - anchor.x) * ratio - 500;
@@ -484,11 +550,6 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
   mobileLayout.addEventListener('change', focusDefault)
   window.addEventListener('campus-theme', applyViewport)
   function showPlace(f) {
-    const { x, y } = M.nodes[f.node]
-    state.panX = x - 500
-    state.panY = y - 370
-    state.zoom = Math.max(3, state.zoom)
-    applyViewport()
     showFacility(f)
   }
   return {
@@ -497,6 +558,8 @@ export function createAtlasLayer(element, M, { state, getAnalysis, getWeights, s
     destroy() {
       clearTimeout(popupTimer)
       observer.disconnect()
+      trip.destroy()
+      stopPinch()
       mobileLayout.removeEventListener('change', focusDefault)
       window.removeEventListener('campus-theme', applyViewport)
     },

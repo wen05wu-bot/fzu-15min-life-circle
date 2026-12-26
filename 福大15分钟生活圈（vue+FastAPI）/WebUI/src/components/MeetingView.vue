@@ -10,8 +10,9 @@ import UiIcon from './UiIcon.vue'
 const props = defineProps({
   campus: { type: Object, required: true },
   hash: { type: String, required: true },
+  draft: { type: Object, default: null },
 })
-const emit = defineEmits(['message'])
+const emit = defineEmits(['message', 'save-draft'])
 const M = props.campus
 const geometry = meetingGeometry(M)
 const share = meetingShare(
@@ -32,7 +33,10 @@ const defaults = () => ({
   extra: 20,
   strategy: 'fair',
 })
-const config = ref(share.restore() || defaults())
+// 只在当前应用内保存会合草稿。收到完整邀请时优先使用邀请中的参数。
+const config = ref(share.restore() || (props.draft ? structuredClone(props.draft) : defaults()))
+const cachedDistances = new Map()
+const travelKey = (p) => p.id + '/' + p.mode
 const result = shallowRef(null)
 const selected = ref(config.value.selected ?? null)
 const layer = ref('route')
@@ -46,7 +50,12 @@ const mapCategory = ref('base')
 const hits = ref([])
 const expanded = ref(false)
 const editing = ref(false)
-const player = ref(false)
+const desktop = matchMedia('(min-width: 761px)')
+const player = ref(desktop.matches)
+function playerLayout() {
+  player.value = desktop.matches
+  if (!player.value) stop()
+}
 const elapsed = ref(0)
 const rate = ref(20)
 const playing = ref(false)
@@ -76,7 +85,25 @@ const comparison = computed(() => {
   }
   return `与${alternate.f.name}相比，总耗时 ${delta('sum')}、最远用时 ${delta('max')}、到达时差 ${delta('gap')} 分钟。`
 })
-const searchHits = computed(() => geometry.searchOrigins(query.value, category.value).slice(0, 50))
+const pageSize = ref(50)
+const resultsList = ref(null)
+const searchInput = ref(null)
+const needsChoice = ref(false)
+const allHits = computed(() => geometry.searchOrigins(query.value, category.value))
+const searchHits = computed(() => allHits.value.slice(0, pageSize.value))
+watch([query, category, picker], () => {
+  needsChoice.value = false
+  pageSize.value = 50
+  if (resultsList.value) resultsList.value.scrollTop = 0
+})
+function loadMore(e) {
+  const el = e.currentTarget
+  if (el.scrollHeight - el.scrollTop - el.clientHeight < 50 && pageSize.value < allHits.value.length)
+    pageSize.value += 50
+}
+watch(() => config.value.type, (type) => {
+  if (type === 'library' && config.value.scope === 'out') config.value.scope = 'in'
+})
 const threshold = computed(() => Math.ceil((result.value?.threshold ?? Infinity) * 10) / 10)
 const maxTime = computed(() =>
   layer.value === 'route'
@@ -122,18 +149,25 @@ async function compute() {
   try {
     await new Promise((resolve) => setTimeout(resolve, 100))
     if (pending.signal.aborted) return
-    const answer = await request('meeting', { body: input.value, signal: pending.signal })
+    const body = { ...input.value, members: input.value.members.map(p => ({
+      ...p, includeDistances: !cachedDistances.has(travelKey(p)),
+    })) }
+    const answer = await request('meeting', { body, signal: pending.signal })
     if (pending.signal.aborted) return
     const rows = new Map(answer.rows.map((row) => [row.f.id, row]))
     const lookUp = (ids) => ids.map((id) => rows.get(id))
+    // 距离只取决于出发点与出行方式，每次保留本组所需的距离。
+    const team = answer.team.map(p => ({
+      ...p,
+      origin: geometry.originById(p.id),
+      ds: p.ds ? unpackDistances(p.ds) : cachedDistances.get(travelKey(p)),
+    }))
+    cachedDistances.clear()
+    team.forEach(p => cachedDistances.set(travelKey(p), p.ds))
     result.value = {
       ...answer,
       threshold: answer.threshold ?? Infinity,
-      team: answer.team.map((p) => ({
-        ...p,
-        origin: geometry.originById(p.id),
-        ds: unpackDistances(p.ds),
-      })),
+      team,
       choices: Object.fromEntries(
         Object.entries(answer.choices).map(([key, ids]) => [key, lookUp(ids)]),
       ),
@@ -170,12 +204,17 @@ function togglePicker(i) {
   picker.value = picker.value === i ? -1 : i
   query.value = ''
   category.value = 'all'
+  nextTick(() => {
+    searchInput.value?.focus({ preventScroll: true })
+    searchInput.value?.parentElement?.scrollIntoView({ block: 'nearest' })
+  })
 }
-function exactOrigin(i) {
-  const match =
-    geometry.resolveOrigin(query.value, geometry.searchOrigins(query.value, category.value)) ||
-    searchHits.value[0]
+function exactOrigin(i, event) {
+  if (event.isComposing) return
+  event.preventDefault()
+  const match = geometry.resolveOrigin(query.value, allHits.value)
   if (match) setOrigin(i, match.id)
+  else needsChoice.value = true
 }
 function add() {
   const point = M.dorms.find(
@@ -361,7 +400,7 @@ function toggleEdit(value) {
 async function shareMeeting() {
   if (!current.value || !result.value) return
   layer.value = 'route'
-  player.value = false
+  if (!desktop.matches) player.value = false
   await nextTick()
   share.open(config.value, result.value, current.value, map)
 }
@@ -373,13 +412,16 @@ function onEscape(event) {
 }
 watch(expanded, () => nextTick(() => map?.fit()))
 onMounted(() => {
+  desktop.addEventListener('change', playerLayout)
   map = createMeetingMap(canvas.value, dots.value, handlePick, M, geometry)
   window.addEventListener('keydown', onEscape)
   compute()
 })
 onBeforeUnmount(() => {
+  emit('save-draft', JSON.parse(JSON.stringify({ ...config.value, selected: selected.value })))
   controller?.abort()
   stop()
+  desktop.removeEventListener('change', playerLayout)
   map?.destroy()
   window.removeEventListener('keydown', onEscape)
 })
@@ -431,13 +473,13 @@ onBeforeUnmount(() => {
                   {{ letter(i) }}
                 </button>
                 <button
-                  class="m-link m-name"
+                  class="m-link m-name m-origin-btn"
                   :title="geometry.originById(p.id).detail"
                   :aria-expanded="picker === i"
                   :aria-label="letter(i) + '的起点：' + geometry.originById(p.id).name"
                   @click="togglePicker(i)"
                 >
-                  {{ geometry.originById(p.id).name }} <UiIcon name="chevron" :size="15" />
+                  <span><b>{{ geometry.originById(p.id).name }}</b><small v-if="p.id < 1000">{{ geometry.originById(p.id).detail.split(' · ').at(-1).replace('附近', '') }}</small></span><UiIcon name="chevron" :size="15" />
                 </button>
                 <span class="m-mode"
                   ><UiIcon :name="p.mode" :size="18" />
@@ -458,11 +500,12 @@ onBeforeUnmount(() => {
               </div>
               <div v-if="picker === i" class="origin-picker">
                 <input
-                  v-model="query"
+                  :ref="el => searchInput = el" v-model="query"
                   type="search"
-                  placeholder="搜索楼号、设施或生活区"
+                  placeholder="楼号、图书馆或商户"
                   :aria-label="letter(i) + '的起点搜索'"
-                  @keydown.enter="exactOrigin(i)"
+                  @keydown.enter="exactOrigin(i, $event)"
+                  @keydown.down.prevent="resultsList?.querySelector('button')?.focus()"
                   @keydown.esc="picker = -1"
                 />
                 <select v-model="category" aria-label="起点类别">
@@ -470,20 +513,23 @@ onBeforeUnmount(() => {
                     {{ value }}
                   </option>
                 </select>
-                <div class="m-point-list">
-                  <button
-                    v-for="d in searchHits"
-                    :key="d.id"
+                <p v-if="needsChoice && searchHits.length" role="status">请点选下方地点，或按 ↓ 选择后再确认。</p>
+                <div :ref="el => resultsList = el" class="m-point-list" @scroll="loadMore">
+                  <template v-for="(d, index) in searchHits" :key="d.id">
+                    <span class="search-section" v-if="index === 0 || geometry.originGroup(d) !== geometry.originGroup(searchHits[index - 1])">{{ geometry.originGroup(d) }}</span>
+                    <button
                     type="button"
                     @click="setOrigin(i, d.id)"
                   >
                     <b>{{ d.name }}</b><small>{{ d.detail }}</small>
-                  </button>
-                  <p v-if="!searchHits.length">未找到点位</p>
+                    </button>
+                  </template>
+                  <button v-if="pageSize < allHits.length" class="m-link" @click="pageSize += 50">加载更多（{{ pageSize }} / {{ allHits.length }}）</button>
+                  <p v-if="!searchHits.length">没有匹配的点位，试试楼号或图书馆。</p>
                 </div>
               </div>
               <small v-if="p.id >= 1000" class="m-origin-summary">{{
-                geometry.originById(p.id).detail
+                geometry.originById(p.id).name + ' · ' + geometry.originById(p.id).detail
               }}</small>
               <div v-if="config.custom" class="m-pair">
                 <label
@@ -504,7 +550,7 @@ onBeforeUnmount(() => {
               >会合目的<span class="m-field"
                 ><UiIcon
                   :name="
-                    ['sports', 'commerce', 'culture'].includes(config.type)
+                    config.type === 'library' ? 'culture' : ['sports', 'commerce', 'culture'].includes(config.type)
                       ? config.type
                       : config.type === 'gate'
                         ? 'pin'
@@ -542,7 +588,7 @@ onBeforeUnmount(() => {
             <div class="m-tuning">
               <div class="m-pair">
                 <label
-                  >空间范围<select v-model="config.scope" :disabled="config.type === 'gate'">
+                  >空间范围<select v-model="config.scope" :disabled="['gate', 'library'].includes(config.type)">
                     <option value="all">范围不限</option>
                     <option value="in">仅校内</option>
                     <option value="out">仅校外</option>
@@ -576,7 +622,7 @@ onBeforeUnmount(() => {
                 <summary>计算口径与数据说明</summary>
                 <p>
                   路网按双向通行估算，步行 80 米/分，骑行 200
-                  米/分。出发时间按分钟向前取整，最早出发时间按会合当天计算。校内按校界与设施坐标判断。楼栋位置和道路接入均为估算。
+                  米/分。出发时间按分钟向前取整，最早出发时间按会合当天计算。校内按校界与设施坐标判断。楼栋位置与道路接入均为估算。图书馆按东侧路口计算，入口未实测。
                 </p>
               </details>
             </div>
@@ -592,8 +638,8 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <div v-if="config.strategy === 'sync'" id="meStrategyHint">
-            同时出发，最小化到达时间差<br />
-            总耗时允许增加
+            同时出发时的预计到达时差<span v-if="result && !waiting"> · {{ result.choices.sync.length }}/{{ result.rows.length }} 处参与</span><br />
+            总耗时增幅不超过
             <select v-model.number="config.extra" aria-label="总耗时增幅">
               <option v-for="value in [0, 10, 20, 30, 50]" :key="value" :value="value">
                 {{ value }}%
@@ -650,7 +696,7 @@ onBeforeUnmount(() => {
                   v-for="[label, value] in [
                     ['最长用时', current.max],
                     ['人均用时', current.sum / result.team.length],
-                    ['到达时差', current.gap],
+                    ['同时出发时差', current.gap],
                   ]"
                   :key="label"
                 >
@@ -658,7 +704,10 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </article>
-            <h3 class="m-depart">建议出发时间</h3>
+            <p v-if="hasSupplement || current.f.library || result.team.some(p => p.origin.library)" class="m-route-note">
+              {{ [hasSupplement ? '路线包含补全道路' : '', current.f.library || result.team.some(p => p.origin.library) ? '图书馆按东侧路口估算' : ''].filter(Boolean).join(' · ') }}
+            </p>
+            <h3 class="m-depart">按时集合的建议出发时间</h3>
             <div
               v-for="(p, i) in result.team"
               :key="i"
@@ -799,14 +848,14 @@ onBeforeUnmount(() => {
       aria-label="地图与模拟出行"
     >
       <div class="m-stage">
-        <canvas id="meetCanvas" ref="canvas" aria-label="多人会合地图，可拖动和滚轮缩放"></canvas>
+        <canvas id="meetCanvas" ref="canvas" aria-label="多人会合地图，支持拖动、双指或滚轮缩放"></canvas>
         <canvas id="meetDots" ref="dots" aria-hidden="true"></canvas>
         <div id="meSafe" aria-hidden="true"></div>
         <div id="meMapNote" :hidden="mapPicker < 0 && layer === 'route' && Boolean(current)">
           <template v-if="mapPicker >= 0"
             >{{ letter(mapPicker) }} 起点
             <select v-model="mapCategory" aria-label="地图起点类别">
-              <option value="base">楼栋与校门</option>
+              <option value="base">楼栋、校门与图书馆</option>
               <option v-for="(label, key) in geometry.categories" :key="key" :value="key">
                 {{ label }}
               </option></select
@@ -845,8 +894,10 @@ onBeforeUnmount(() => {
             <button aria-label="还原地图" @click="map.fit()"><UiIcon name="target" /></button>
           </div>
           <button
-            v-if="result && maxTime > 0"
+            v-if="mapPicker < 0 && result && maxTime > 0"
             id="meShowPlayer"
+            aria-controls="mePlayer"
+            :title="player ? '收起播放栏' : '显示播放栏'"
             class="m-float"
             aria-label="显示或收起模拟出行"
             :aria-expanded="player"

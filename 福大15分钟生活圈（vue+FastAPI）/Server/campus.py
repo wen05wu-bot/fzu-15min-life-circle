@@ -26,6 +26,9 @@ TYPE_IDS = tuple(t["id"] for t in TYPES)
 POPULATION = sum(d["pop"] for d in ORIGINS)
 SPEEDS = {"walk": 80, "bike": 200}
 MINUTES = 15
+LIBRARY = next(p for p in FACILITIES if p.get("library"))
+# 图书馆可作个人查询起点，覆盖率分母仍为 64 栋楼和 5 个校门。
+START_POINTS = [*ORIGINS, {**LIBRARY, "id": len(ORIGINS), "group": "教学区", "kind": "library"}]
 ADJACENCY = [[] for _ in NODES]
 for edge in EDGES:
     a, b, meters, bike = (edge[k] for k in ("a", "b", "meters", "bike"))
@@ -53,28 +56,40 @@ def distances(source, mode):
     return result
 
 
-@lru_cache(maxsize=2)
-def baseline(mode):
-    """汇总每个出发点到各类设施的最近用时，同时收集覆盖图层所需的 POI。"""
-    covered_facilities = set()
-    times = []
-    speed = SPEEDS[mode]
-    for origin in ORIGINS:
+@lru_cache(maxsize=6)
+def facility_set(scope="all", medical="all"):
+    return tuple(p for p in FACILITIES if (scope == "all" or p["inside"]) and (
+        p["type"] != "medical" or medical == "all" or medical in p["services"]
+    ))
+
+
+@lru_cache(maxsize=12)
+def service_times(mode, scope, medical):
+    """按出行方式和设施范围缓存距离，修改分钟档位无需重跑最短路。"""
+    points = facility_set(scope, medical)
+    closest = {p["id"]: inf for p in points}
+    rows = []
+    for origin in START_POINTS:
         ds = distances(origin["node"], mode)
         nearest = dict.fromkeys(TYPE_IDS, inf)
-        for facility in FACILITIES:
-            category = facility["type"]
-            time = ds[facility["node"]] / speed
-            nearest[category] = min(nearest[category], time)
-            if time <= MINUTES:
-                covered_facilities.add(facility["id"])
-        times.append(nearest)
+        for p in points:
+            time = ds[p["node"]] / SPEEDS[mode]
+            nearest[p["type"]] = min(nearest[p["type"]], time)
+            if origin["id"] < len(ORIGINS):
+                closest[p["id"]] = min(closest[p["id"]], time)
+        rows.append(nearest)
+    return rows, closest
+
+
+@lru_cache(maxsize=48)
+def baseline(mode, minutes=MINUTES, scope="all", medical="all"):
+    rows, closest = service_times(mode, scope, medical)
+    times = rows[:len(ORIGINS)]
     coverage = {
-        kind: 100 * sum(origin["pop"] for origin, row in zip(ORIGINS, times) if row[kind] <= MINUTES)
-        / POPULATION
-        for kind in TYPE_IDS
+        kind: 100 * sum(d["pop"] for d, row in zip(ORIGINS, times) if row[kind] <= minutes)
+        / POPULATION for kind in TYPE_IDS
     }
-    return times, coverage, sorted(covered_facilities)
+    return times, coverage, sorted(key for key, time in closest.items() if time <= minutes)
 
 
 def normalize(weights):
@@ -82,10 +97,10 @@ def normalize(weights):
     return {k: weights.get(k, 0) / total for k in TYPE_IDS} if total else {}
 
 
-def metrics(times, scores, travel_scores):
+def metrics(times, scores, travel_scores, minutes=MINUTES):
     # 将分数排序后累积加权差值，等价于对每对出发点计算基尼差。
     weighted_time = sum(t * p["pop"] for t, p in zip(times, ORIGINS) if isfinite(t))
-    covered = sum(p["pop"] for t, p in zip(times, ORIGINS) if t <= MINUTES)
+    covered = sum(p["pop"] for t, p in zip(times, ORIGINS) if t <= minutes)
     disconnected = sum(p["pop"] for t, p in zip(times, ORIGINS) if not isfinite(t))
     weighted_score = 0
     previous_weight = 0
@@ -105,23 +120,28 @@ def metrics(times, scores, travel_scores):
     }
 
 
-def evaluate(rows, kind, weights):
+def evaluate(rows, kind, weights, minutes=MINUTES):
     requested = [k for k, w in weights.items() if w]
     # 个性化覆盖要求所有有权重类别均可达，因此使用其中最长的最近设施用时。
     times = [row[kind] if kind else max(row[k] for k in requested) for row in rows]
-    scores = [sum(weights[k] for k in requested if row[k] <= MINUTES) for row in rows]
-    travel_scores = [sum(weights[k] / (1 + row[k] / MINUTES) for k in requested) for row in rows]
-    return metrics(times, scores, travel_scores)
+    scores = [sum(weights[k] for k in requested if row[k] <= minutes) for row in rows]
+    travel_scores = [sum(weights[k] / (1 + row[k] / minutes) for k in requested) for row in rows]
+    return metrics(times, scores, travel_scores, minutes)
 
 
-def analyze(origin, mode, kind, weights):
-    rows, coverage, covered_facilities = baseline(mode)
-    ds = distances(ORIGINS[origin]["node"], mode)
-    return {
-        "metrics": evaluate(rows, kind, normalize(weights)),
-        "nearest": rows[origin], "coverageByType": coverage,
-        "coveredFacilityIds": covered_facilities, "distances": ds,
+def analyze(origin, mode, kind, weights, minutes=MINUTES, scope="all", medical="all", include_distances=True):
+    rows, coverage, covered_facilities = baseline(mode, minutes, scope, medical)
+    nearest = service_times(mode, scope, medical)[0][origin]
+    fractions = normalize(weights)
+    result = {
+        "metrics": evaluate(rows, kind, fractions, minutes),
+        "nearest": nearest, "coverageByType": coverage,
+        "personalScore": 100 * sum(fractions[t] for t in TYPE_IDS if nearest[t] <= minutes),
+        "coveredFacilityIds": covered_facilities,
     }
+    if include_distances:
+        result["distances"] = distances(START_POINTS[origin]["node"], mode)
+    return result
 
 
 def summarize(result):
@@ -140,11 +160,11 @@ def better(candidate, previous):
     return False
 
 
-def optimize(kind, mode, weights, count):
-    rows = baseline(mode)[0]
+def optimize(kind, mode, weights, count, minutes=MINUTES, scope="all", medical="all"):
+    rows = baseline(mode, minutes, scope, medical)[0]
     fractions = normalize(weights)
-    base = evaluate(rows, kind, fractions)
-    existing = {f["node"] for f in FACILITIES if f["type"] == kind}
+    base = evaluate(rows, kind, fractions, minutes)
+    existing = {f["node"] for f in facility_set(scope, medical) if f["type"] == kind}
     origin_distances = [distances(d["node"], mode) for d in ORIGINS]
     eligible = []
     candidate_trace = []
@@ -156,7 +176,7 @@ def optimize(kind, mode, weights, count):
             {**row, kind: min(row[kind], *(col[i] for col in columns))}
             for i, row in enumerate(rows)
         ]
-        return evaluate(adjusted, kind, fractions)
+        return evaluate(adjusted, kind, fractions, minutes)
 
     for point in CANDIDATES:
         node = point["node"]
@@ -173,7 +193,7 @@ def optimize(kind, mode, weights, count):
     if len(eligible) < count:
         raise ValueError("没有足够的可行候选点，请减少新增数量")
 
-    unserved = [i for i, time in enumerate(base["times"]) if time > MINUTES]
+    unserved = [i for i, time in enumerate(base["times"]) if time > minutes]
     winners = dict.fromkeys(("coverage", "time", "fair"))
     rounds = []
     for number, selected in enumerate(combinations(eligible, count), 1):
@@ -211,5 +231,6 @@ def optimize(kind, mode, weights, count):
     return {
         "base": base, "plans": winners, "combinations": len(rounds),
         "type": kind, "mode": mode, "count": count, "weights": weights,
+        "minutes": minutes, "scope": scope, "medical": medical,
         "trace": {"candidates": candidate_trace, "rounds": rounds},
     }

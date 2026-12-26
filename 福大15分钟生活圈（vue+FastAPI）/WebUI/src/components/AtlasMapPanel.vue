@@ -37,7 +37,7 @@ onBeforeUnmount(() => {
   map?.destroy()
 })
 watch(
-  () => [props.state.view, props.state.dorm, props.state.mode],
+  () => [props.state.view, props.state.dorm, props.state.mode, props.state.minutes],
   () => {
     tools.value = false
     map?.hidePopup()
@@ -133,6 +133,7 @@ defineExpose({
         </button>
         <button :disabled="!analysis" @click="emit('download')">导出报告</button>
       </div>
+      <div id="routeInfo" role="region" aria-live="polite" aria-label="个人路线" hidden></div>
       <div id="mapPlanBanner" hidden></div>
       <div id="mapPopup" class="map-popup" role="status" hidden @click="map.hidePopup()"></div>
       <div class="map-scale"></div>

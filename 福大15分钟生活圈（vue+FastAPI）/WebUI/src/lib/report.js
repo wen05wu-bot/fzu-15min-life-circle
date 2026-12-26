@@ -1,18 +1,23 @@
+import * as Circle from './circle'
 import { fixed, normalize, objectiveNames } from './format'
 
 // 使用当前分析响应生成 CSV，报告与页面共享同一套指标。
-export function exportReport(M, { mode, origin, type, base, weights, simulation }) {
+export function exportReport(M, state) {
+  const { mode, origin, type, base, weights, simulation, personalScore } = state
   const rows = [
     ["福州大学旗山校区15分钟生活圈分析报告"],
     ["数据性质", "用户提供的OSM校区边界/路网、校门SHP及闽侯县WGS84 POI；候选设施为模拟"],
     ["设施类别", type.name],
     ["出行方式", mode === "walk" ? "步行" : "骑行"],
     ["速度(米/分钟)", M.speeds[mode]],
-    ["阈值(分钟)", 15],
+    ["阈值(分钟)", state.minutes],
+    ["设施范围", Circle.ranges[state.scope], "仅筛选设施，路线仍可经过校外道路"],
+    ["医疗类型", Circle.careTypes[state.medical]],
+    ["范围内匹配设施数", M.facilities.filter(f => Circle.include(f, state) && weights[f.type] > 0).length],
     ["周边道路通行情景", "默认启用：旗山大道中心线近似通行，未核实人行道和过街"],
-    ["分析起点", M.dorms[origin].name],
+    ["分析起点", personalScore == null ? "全部等权起点" : M.origins[origin].name],
     ["等权出发点总数", M.population],
-    ["起点服务指数", fixed(base.scores[origin] * 100)],
+    ["起点服务指数", personalScore == null ? "—" : fixed(personalScore)],
     [],
     ["类别", "归一化权重"],
   ];
@@ -27,6 +32,8 @@ export function exportReport(M, { mode, origin, type, base, weights, simulation 
       "平均到达时间(分钟)",
       "最远到达时间(分钟)",
       "出发点服务均衡度(0-100)",
+      "新增覆盖(个)",
+      "仍未覆盖(个)",
       "新增候选点",
     ],
   );
@@ -38,6 +45,8 @@ export function exportReport(M, { mode, origin, type, base, weights, simulation 
       fixed(m.avg),
       fixed(m.maxTime),
       fixed(m.fairness),
+      m.covered - base.covered,
+      M.population - m.covered,
       note || points.map((p) => p.name + " " + p.area).join("；"),
     ]);
   add("现状", base);
@@ -46,25 +55,30 @@ export function exportReport(M, { mode, origin, type, base, weights, simulation 
     for (const [key, p] of Object.entries(simulation.plans))
       add(objectiveNames[key], p.metrics, p.points, p.message || "");
   }
-  rows.push([], ["出发点", "等权权重", "现状服务到达时间(分钟)", "现状15分钟内可达", "五类综合服务得分"]);
+  const plans = Object.entries(simulation?.plans || {});
+  rows.push([], ["出发点", "等权权重", "现状服务到达时间(分钟)", "现状" + state.minutes + "分钟内可达", "所选服务得分",
+    ...plans.flatMap(([key]) => [objectiveNames[key] + "用时(分钟)", objectiveNames[key] + "覆盖变化"])]);
+  const reached = t => Number.isFinite(t) && t <= state.minutes;
   M.dorms.forEach((d, i) =>
     rows.push([
       d.name,
       d.pop,
       fixed(base.times[i]),
-      base.times[i] !== null && base.times[i] <= 15 ? "是" : "否",
+      base.times[i] !== null && base.times[i] <= state.minutes ? "是" : "否",
       fixed(base.scores[i] * 100),
+      ...plans.flatMap(([, p]) => [fixed(p.metrics.times[i]), !reached(p.metrics.times[i]) ? "仍未覆盖" :
+        reached(base.times[i]) ? "原已覆盖" : "新增覆盖"]),
     ]),
   );
   rows.push(
     [],
     [
       "方法",
-      "路网最短路径；出发点等权覆盖率与平均时间；个人指数为需求加权的二元可达性；均衡度使用1/(1+时间/15)的需求加权服务得分及等权基尼系数。",
+      "路网最短路径；出发点等权覆盖率与平均时间；个人指数为需求加权的二元可达性；均衡度使用1/(1+时间/所选分钟数)的需求加权服务得分及等权基尼系数。",
     ],
     [
       "数据限制",
-      "文化类POI仅1条，路网存在断开；未提供宿舍人口。64栋楼为用户截图地标配准参考定位，非实测入口；5个校门保留源记录编号。POI接入道路使用不超过150米的直线近似，未核实围墙、门禁与营业状态。",
+      "文化类仅含图书馆和大梦书屋。图书馆按东侧环路参考点估算，未核实入口。已排除宠物医疗。路网存在断开，未提供宿舍人口。64栋楼为用户截图地标配准参考定位，非实测入口；5个校门保留源记录编号。POI接入道路使用不超过150米的直线近似，未核实围墙、门禁与营业状态。",
     ],
     [
       "公平优先目标",

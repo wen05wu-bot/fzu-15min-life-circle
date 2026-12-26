@@ -2,7 +2,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import AtlasMapPanel from './AtlasMapPanel.vue'
 import UiIcon from './UiIcon.vue'
-import { fixed, normalize } from '../lib/format'
+import * as Circle from '../lib/circle'
+import { fixed, normalize, objectiveNames } from '../lib/format'
 import { buildingCatalog } from '../lib/building-catalog'
 
 const props = defineProps({
@@ -18,6 +19,7 @@ const props = defineProps({
 const emit = defineEmits([
   'navigate',
   'mode',
+  'parameters',
   'category',
   'origin',
   'preferences',
@@ -30,7 +32,7 @@ const emit = defineEmits([
 const titles = { overview: '生活圈总览', personal: '我的生活圈', simulation: '智能选址' }
 const personal = computed(() => props.state.view === 'personal')
 const custom = computed(() => personal.value && props.state.personalized)
-const origin = computed(() => props.campus.dorms[props.state.dorm])
+const origin = computed(() => props.campus.origins[props.state.dorm])
 const metrics = computed(() => props.analysis?.metrics)
 const title = computed(
   () =>
@@ -42,7 +44,7 @@ const missing = computed(() =>
   requested.value
     .filter((t) => {
       const time = props.analysis?.nearest[t.id]
-      return time === null || time > 15
+      return time === null || time > props.state.minutes
     })
     .map((t) => t.name),
 )
@@ -52,8 +54,19 @@ const allPlaces = ref(false)
 const searchOpen = ref(false)
 const search = ref('')
 const searchInput = ref(null)
-const count = ref(3)
-const objective = ref('coverage')
+const parameter = (key) => computed({
+  get: () => props.state[key],
+  set: (value) => emit('parameters', { [key]: value }),
+})
+const count = parameter('count')
+const objective = parameter('plan')
+const minutes = parameter('minutes')
+const scope = parameter('scope')
+const medical = parameter('medical')
+const sample = computed(() => props.campus.facilities.filter(f =>
+  f.type === props.activeType && Circle.include(f,props.state)).length)
+const plan = computed(() => props.state.simulation?.plans[objective.value])
+const impact = computed(() => Circle.changeList(props.state.simulation, plan.value, props.campus.dorms))
 const sheet = ref(false)
 const map = ref(null)
 const preferences = ref(null)
@@ -61,17 +74,20 @@ const details = ref(null)
 const share = ref(null)
 const shareInput = ref(null)
 const shareUrl = ref('')
+const previewOnly = computed(() => Circle.isLocal() &&
+  (origin.value.library || minutes.value !== 15 || scope.value !== 'all' || medical.value !== 'all'))
 const shareNotice = ref('')
 let pointerStart
 
 const entries = [
   ...buildingCatalog.buildings
     .filter((b) => b.originId !== null)
-    .map((b) => ({ id: b.originId, name: b.name, group: b.schematicGroup })),
+    .map((b) => ({ ...props.campus.origins[b.originId], name: b.name, group: b.schematicGroup })),
   ...props.campus.dorms.filter((d) => d.kind === 'gate').map((d) => ({ ...d, group: '校门' })),
+  ...props.campus.origins.filter(d => d.library),
 ]
 const matching = computed(() =>
-  entries.filter((d) => (d.name + d.group).includes(search.value.trim())),
+  entries.filter((d) => Circle.matches(d,search.value)),
 )
 const originGroups = computed(() =>
   Object.groupBy(
@@ -84,7 +100,7 @@ const areas = computed(() =>
     name: group.split(' · ').at(-1),
     count: origins.length,
     covered: origins.filter(
-      (d) => metrics.value?.times[d.id] !== null && metrics.value?.times[d.id] <= 15,
+      (d) => metrics.value?.times[d.id] !== null && metrics.value?.times[d.id] <= props.state.minutes,
     ).length,
   })),
 )
@@ -94,7 +110,7 @@ const nearby = computed(() => {
   if (!personal.value || !ds) return []
   const speed = props.campus.speeds[props.state.mode]
   return props.campus.facilities
-    .filter((f) => ds[f.node] <= 15 * speed)
+    .filter((f) => Circle.include(f, props.state) && ds[f.node] <= props.state.minutes * speed)
     .map((f) => ({ ...f, distance: ds[f.node], time: ds[f.node] / speed }))
     .sort((a, b) => a.distance - b.distance || a.id - b.id)
 })
@@ -133,7 +149,7 @@ function selectOrigin(id) {
 }
 function searchExact() {
   const value = search.value.trim()
-  const match = props.campus.dorms.find((d) => d.name === value || String(d.number) === value)
+  const match = props.campus.origins.find((d) => Circle.matches(d,value,true))
   if (match) selectOrigin(match.id)
 }
 async function toggleSearch() {
@@ -161,19 +177,18 @@ async function reset() {
   allPlaces.value = false
   searchOpen.value = false
   search.value = ''
-  count.value = 3
-  objective.value = 'coverage'
   if (preferences.value) preferences.value.open = false
   emit('reset')
   await nextTick()
   map.value?.reset()
 }
 function normalizeCount() {
-  count.value = Math.max(1, Math.min(3, Math.round(Number(count.value)) || 1))
+  const n = Math.max(1, Math.min(3, Math.round(Number(count.value)) || 1))
+  count.value = n
+  return n
 }
 function runSimulation() {
-  normalizeCount()
-  emit('simulate', count.value, objective.value)
+  emit('simulate', normalizeCount(), objective.value)
 }
 function showPlace(facility) {
   sheet.value = false
@@ -185,14 +200,15 @@ function shareLife() {
   if (custom.value)
     params.set('weights', props.campus.types.map((t) => props.state.weights[t.id]).join(','))
   else if (props.activeType) params.set('type', props.activeType)
-  shareUrl.value = location.href.split('#')[0] + '#personal?' + params
+  Circle.saveOptions(params, props.state)
+  shareUrl.value = (previewOnly.value ? '' : Circle.shareBase()) + '#personal?' + params
   shareNotice.value = '链接包含你的出发点和偏好，请仅分享给可信的人。'
   share.value.showModal()
 }
 async function copyShare() {
   try {
     await navigator.clipboard.writeText(shareUrl.value)
-    shareNotice.value = '链接已复制。'
+    shareNotice.value = previewOnly.value ? '参数已复制。在本地预览地址的 # 处替换即可还原。' : '链接已复制。'
   } catch {
     shareInput.value.select()
     shareNotice.value = '已选中链接，请复制。'
@@ -232,7 +248,7 @@ async function copyShare() {
             <div class="panel-head">
               <label for="dorm">出发点</label>
               <button class="text-button" :aria-expanded="searchOpen" @click="toggleSearch">
-                {{ searchOpen ? '收起查找' : '查找楼号' }}
+                {{ searchOpen ? '收起查找' : '查找地点' }}
               </button>
             </div>
             <div v-if="searchOpen" id="searchGroup">
@@ -240,15 +256,15 @@ async function copyShare() {
                 ref="searchInput"
                 v-model="search"
                 type="search"
-                placeholder="楼号或生活区，例如 53、博学苑"
-                aria-label="查找楼号或生活区"
+                placeholder="楼号、生活区、校门或图书馆"
+                aria-label="查找楼号、生活区、校门或图书馆"
                 @keydown.enter="searchExact"
               />
               <p id="originSearchHint">
                 {{
                   matching.length
                     ? '匹配 ' + matching.length + ' 项'
-                    : '未找到该楼号，已保留当前出发点'
+                    : '未找到该地点，已保留当前出发点'
                 }}
               </p>
             </div>
@@ -269,10 +285,11 @@ async function copyShare() {
                 </optgroup>
               </select>
             </div>
+            <p class="library-note" v-if="origin.library">图书馆按东侧环路估算，入口未实测。</p>
           </div>
           <div class="panel-head travel-title">
             <h2>出行方式</h2>
-            <small>15 分钟内</small>
+
           </div>
           <div class="segmented">
             <button
@@ -286,9 +303,20 @@ async function copyShare() {
               <UiIcon :name="mode" />{{ label }}
             </button>
           </div>
+          <div class="reach-options">
+            <label>时间范围<select id="minutes" v-model.number="minutes">
+              <option v-for="n in Circle.periods" :key="n" :value="n">{{ n }} 分钟</option>
+            </select></label>
+            <label>设施范围<select id="scope" v-model="scope">
+              <option v-for="(name,key) in Circle.ranges" :key="key" :value="key">{{ name }}</option>
+            </select></label>
+            <label class="medical-filter" v-if="activeType === 'medical' || medical !== 'all'">医疗类型<select id="medical" v-model="medical">
+              <option v-for="(name,key) in Circle.careTypes" :key="key" :value="key">{{ name }}</option>
+            </select></label>
+          </div>
           <div class="service-group">
             <div class="panel-head">
-              <h2>{{ personal ? '15 分钟内可达' : '设施覆盖率' }}</h2>
+              <h2>{{ personal ? minutes + ' 分钟内可达' : state.view === 'simulation' ? '现状覆盖率' : '设施覆盖率' }}</h2>
               <span v-if="personal && analysis" id="serviceNote"
                 >共 {{ nearby.length }} 处设施</span
               >
@@ -329,6 +357,7 @@ async function copyShare() {
               查看详情 ›
             </button>
           </div>
+          <p class="coverage-hint" id="coverageHint">{{ Circle.dataHint(activeType,sample) }}</p>
           <div class="coverage-figure">
             <strong>{{ metrics ? Number(fixed(metrics.coverage)) : '—' }}<small>%</small></strong>
             <span v-if="metrics"
@@ -370,7 +399,7 @@ async function copyShare() {
               >
               <span>{{ fixed(f.time) }} 分钟</span><UiIcon name="right" :size="14" />
             </button>
-            <p v-if="!visible.length">当前出发点 15 分钟内暂无此类设施。</p>
+            <p v-if="!visible.length">当前出发点 {{ minutes }} 分钟内暂无此类设施。</p>
           </div>
           <p v-if="analysis && !condensed" id="facilityHint">
             {{ custom ? '按类别权重、路网用时排序。' : '按路网用时排序。' }}
@@ -406,18 +435,24 @@ async function copyShare() {
           <div v-if="metrics" class="personal-score">
             <span>起点服务指数</span>
             <b id="personalScore"
-              >{{ Math.round(metrics.scores[state.dorm] * 100) }}<small>/100</small></b
+              >{{ Math.round(analysis.personalScore) }}<small>/100</small></b
             >
             <div id="personalComment">
-              {{ missing.length ? '有待改善：' + missing.join('、') : '所选服务均在15分钟范围内' }}
+              {{ missing.length ? '有待改善：' + missing.join('、') : '所选服务均在' + minutes + '分钟范围内' }}
             </div>
           </div>
         </div>
         <div v-if="state.view === 'simulation'" class="simulation-box">
           <div class="simulation-intro">
             <h3>新增设施选址</h3>
-            <p>按 64 栋楼和 5 个校门等权评估，比较三种方案。</p>
+            <p>{{ Circle.dataHint(activeType, sample) }}。按 64 栋楼和 5 个校门等权评估。</p>
           </div>
+          <details class="impact" id="impact" v-if="plan" :key="objective">
+            <summary>{{ objectiveNames[objective] }} · 新增覆盖 {{ impact.improved.length }} 个</summary>
+            <p>现状 {{ state.simulation.base.covered }} → 方案 {{ plan.metrics.covered }} ／ {{ campus.population }} 个起点</p>
+            <p>新增覆盖 {{ impact.improved.length }} 个<br>{{ impact.improved.join('、') || '无' }}</p>
+            <p>仍未覆盖 {{ impact.missing.length }} 个<br>{{ impact.missing.join('、') || '无' }}</p>
+          </details>
           <div class="simulation-fields">
             <label class="field-label" for="count">新增设施数量</label>
             <div class="count-control">
@@ -495,7 +530,7 @@ async function copyShare() {
           ><small>%</small><em>{{ title }}设施</em>
         </div>
         <div class="metric-track"><i :style="{ width: metrics.coverage + '%' }"></i></div>
-        <p>15 分钟内到达至少一处该类设施即算覆盖。</p>
+        <p>{{ minutes }} 分钟内到达至少一处该类设施即算覆盖。</p>
       </div>
       <div class="metric">
         <span>已覆盖出发点 <UiIcon name="people" /></span>
@@ -517,7 +552,7 @@ async function copyShare() {
           {{
             metrics.avg === null
               ? '存在路网不连通，无法计算完整平均值。'
-              : '全部出发点到最近同类设施的平均路网用时，包含超过 15 分钟的点。'
+              : '全部出发点到最近同类设施的平均路网用时，包含超过所选时限的点。'
           }}
         </p>
       </div>
@@ -537,9 +572,11 @@ async function copyShare() {
       <h2>分享生活圈</h2>
       <button @click="share.close()">关闭</button>
     </div>
-    <p>{{ origin.name }} · {{ state.mode === 'bike' ? '骑行' : '步行' }} 15 分钟 · {{ title }}</p>
+    <p>{{ origin.name }} · {{ Circle.scopeText(state) }} · {{ title }}</p>
     <input id="personalURL" ref="shareInput" :value="shareUrl" readonly aria-label="生活圈链接" />
     <p role="status">{{ shareNotice }}</p>
-    <button class="primary" @click="copyShare">复制链接</button>
+    <p v-if="Circle.isLocal()" class="share-note">{{ Circle.localNotice(origin.library || minutes !== 15 || scope !== 'all' || medical !== 'all') }}</p>
+    <button class="button secondary" @click="Circle.savePersonal(origin,state,title,places)">保存离线结果</button>
+    <button class="primary" @click="copyShare">{{ previewOnly ? '复制预览参数' : '复制线上链接' }}</button>
   </dialog>
 </template>

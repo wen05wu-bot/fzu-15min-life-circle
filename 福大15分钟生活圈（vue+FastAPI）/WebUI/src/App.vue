@@ -16,6 +16,7 @@ import MeetingView from './components/MeetingView.vue'
 import MethodDialog from './components/MethodDialog.vue'
 import UiIcon from './components/UiIcon.vue'
 import { request, unpackDistances } from './lib/api'
+import * as Circle from './lib/circle'
 import { exportReport } from './lib/report'
 
 const views = {
@@ -34,9 +35,15 @@ const state = reactive({
   mode: 'walk',
   weights: {},
   layer: true,
+  minutes: 15,
+  scope: 'all',
+  medical: 'all',
+  count: 3,
   plan: 'coverage',
   simulation: null,
 })
+const meetingDraft = shallowRef(null)
+let travelCache
 const campus = shallowRef(null)
 const analysis = shallowRef(null)
 const loadError = ref('')
@@ -82,6 +89,7 @@ function toast(message) {
 }
 
 function go(view, replace = true) {
+  if (state.view === 'comparison' && view !== state.view) toastText.value = ''
   state.view = view
   state.layer = true
   nav.value = false
@@ -101,12 +109,11 @@ function readHash() {
     if (
       params.has('dorm') &&
       Number.isInteger(id) &&
-      campus.value.dorms[id] &&
+      campus.value.origins[id] &&
       ['walk', 'bike'].includes(params.get('mode'))
     ) {
-      if (state.mode !== params.get('mode')) state.simulation = null
+      changeParameters({ ...Circle.parseOptions(params), mode: params.get('mode') })
       state.dorm = id
-      state.mode = params.get('mode')
       state.personalType = campus.value.types.find((t) => t.id === params.get('type'))?.id ?? null
       const weights = params.get('weights')?.split(',').map(Number)
       state.personalized =
@@ -125,7 +132,10 @@ async function load() {
   loadError.value = ''
   try {
     const [geometry, catalog] = await Promise.all([request('geometry'), request('catalog')])
-    campus.value = { ...geometry, data: geometry, ...catalog }
+    const library = geometry.facilities.find(f => f.library)
+    const origins = [...geometry.dorms, { ...library, id: geometry.dorms.length, group: '教学区', kind: 'library' }]
+    campus.value = { ...geometry, data: geometry, ...catalog, origins,
+      facilityById: new Map(geometry.facilities.map(f => [f.id, f])) }
     state.weights = defaults()
     readHash()
   } catch (error) {
@@ -145,19 +155,23 @@ async function analyze() {
   analysisError.value = ''
   analysis.value = null
   try {
+    const key = state.dorm + '/' + state.mode
     const data = await request('analysis', {
       signal: controller.signal,
       body: {
         origin: state.dorm,
+        ...Circle.params(state),
+        includeDistances: travelCache?.key !== key,
         mode: state.mode,
         type: activeType.value,
         weights: activeWeights.value,
       },
     })
     if (controller.signal.aborted) return
+    if (data.distances) travelCache = { key, distances: unpackDistances(data.distances) }
     analysis.value = {
       ...data,
-      distances: unpackDistances(data.distances),
+      distances: travelCache.distances,
       coveredFacilityIds: new Set(data.coveredFacilityIds),
     }
   } catch (error) {
@@ -167,10 +181,16 @@ async function analyze() {
   }
 }
 watch(
-  [campus, () => state.view, () => state.dorm, () => state.mode, activeType, activeWeights],
+  [campus, () => state.view, () => state.dorm, () => state.mode, () => state.minutes, () => state.scope, () => state.medical, activeType, activeWeights],
   analyze,
 )
 
+function changeParameters(changes) {
+  if (Object.entries(changes).some(([key,value]) => key !== 'plan' && value !== state[key])) {
+    state.simulation = null
+  }
+  Object.assign(state, changes)
+}
 function changeMode(mode) {
   if (mode === state.mode) return
   state.mode = mode
@@ -202,6 +222,11 @@ function reset() {
     personalized: false,
     mode: 'walk',
     weights: defaults(),
+    minutes: 15,
+    scope: 'all',
+    medical: 'all',
+    count: 3,
+    plan: 'coverage',
     layer: true,
     simulation: null,
   })
@@ -216,7 +241,7 @@ async function simulate(count, plan) {
   try {
     const result = await request('simulation', {
       signal: controller.signal,
-      body: { type: state.type, mode: state.mode, weights: activeWeights.value, count },
+      body: { ...Circle.params(state), type: state.type, mode: state.mode, weights: activeWeights.value, count },
     })
     if (controller.signal.aborted) return
     state.simulation = markRaw(result)
@@ -230,12 +255,13 @@ async function simulate(count, plan) {
   }
 }
 // 参数切换时取消进行中的模拟，旧结果不会写回新的页面。
-watch([() => state.view, () => state.type, () => state.mode], () => {
+watch([() => state.view, () => state.type, () => state.mode, () => state.minutes, () => state.scope, () => state.medical, () => state.count], () => {
   simulationRequest?.abort()
   running.value = false
 })
 
 function showPlan(key) {
+  state.count = state.simulation.count
   state.plan = key
   go('simulation')
 }
@@ -248,6 +274,8 @@ function download() {
     (t) => t.id === (state.view === 'comparison' ? simulation?.type : activeType.value),
   )
   exportReport(campus.value, {
+    ...Circle.params(state),
+    personalScore: state.view === 'personal' ? analysis.value.personalScore : null,
     mode: state.mode,
     origin: state.dorm,
     type: kind || { name: state.personalized ? '个性化服务' : '全部类别' },
@@ -365,7 +393,7 @@ onBeforeUnmount(() => {
     <button v-if="loadError" class="button primary" @click="load">重试</button>
   </main>
   <template v-else>
-    <MeetingView v-if="state.view === 'meeting'" :campus="campus" :hash="hash" @message="toast" />
+    <MeetingView v-if="state.view === 'meeting'" :campus="campus" :hash="hash" :draft="meetingDraft" @save-draft="meetingDraft = $event" @message="toast" />
     <main v-else id="mainContent">
       <ComparisonView
         v-if="state.view === 'comparison'"
@@ -387,6 +415,7 @@ onBeforeUnmount(() => {
         :error="analysisError"
         :running="running"
         @navigate="go"
+        @parameters="changeParameters"
         @mode="changeMode"
         @category="changeType"
         @origin="chooseOrigin"

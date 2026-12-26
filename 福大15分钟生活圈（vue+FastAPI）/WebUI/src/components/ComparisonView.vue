@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import ProcessDialog from './ProcessDialog.vue'
 import UiIcon from './UiIcon.vue'
+import { scopeText } from '../lib/circle'
 import { fixed, fmt, objectiveNames } from '../lib/format'
 const props = defineProps({
   simulation: { type: Object, default: null },
@@ -36,7 +37,7 @@ const name = computed(() => props.types.find((t) => t.id === props.simulation?.t
     <div class="section-title">
       <div>
         <h1>方案对比</h1>
-        <p>在相同参数下，比较现状与三种选址方案。</p>
+        <p>{{ simulation ? scopeText(simulation) + ' · ' + simulation.base.times.length + ' 个等权起点' : '在相同参数下，比较现状与三种选址方案。' }}</p>
       </div>
       <span id="comparisonState">{{
         simulation
@@ -72,7 +73,8 @@ const name = computed(() => props.types.find((t) => t.id === props.simulation?.t
             <tr v-for="[key, row] in rows" :key="key" :class="{ selected: key === plan }">
               <th scope="row">{{ objectiveNames[key] || '现状基线' }}</th>
               <td data-label="覆盖率">{{ fixed(row.metrics.coverage) }}%</td>
-              <td data-label="覆盖出发点">{{ row.metrics.covered }} 个</td>
+              <td data-label="覆盖出发点">{{ row.metrics.covered }} 个
+                <small class="gain" v-if="key !== 'baseline'">新增覆盖 {{ row.newCovered }} 个</small></td>
               <td data-label="平均时间">{{ fixed(row.metrics.avg) }} 分钟</td>
               <td data-label="最远时间">{{ fixed(row.metrics.maxTime) }} 分钟</td>
               <td data-label="公平性">{{ fixed(row.metrics.fairness) }}</td>
