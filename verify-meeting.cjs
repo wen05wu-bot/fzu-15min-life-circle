@@ -14,7 +14,7 @@ const c = {
   extra: 20,
 };
 // 检查起点目录、重名处理与分享编号兼容性。
-assert.equal(B.origins.length, 1770);
+assert.equal(B.origins.length, 1767);
 assert.equal(new Set(B.origins.map((d) => d.id)).size, B.origins.length);
 for (const d of B.origins) {
   assert.ok(M.nodes[d.node]);
@@ -31,7 +31,7 @@ const mixed = B.solve({
   ...c,
   members: [1392, 2259, 5].map((id, i) => ({ id, mode: i ? "walk" : "bike" })),
 });
-assert.equal(mixed.team[0].origin.node, M.facilities[392].node);
+assert.equal(mixed.team[0].origin.node, M.facilities.find(f => f.id === 392).node);
 assert.equal(mixed.rows.find((v) => v.f.id === 1259).times[1], 0);
 for (const p of mixed.team) {
   const end = mixed.choices.fair[0].f.node;

@@ -28,7 +28,7 @@
     food: "food",
     chinese: "food",
     fast: "food",
-    canteen: "food",
+    library: "culture",
     any: "layers",
     sports: "sports",
     commerce: "commerce",
@@ -76,7 +76,7 @@
  <label class="m-check"><input type="checkbox" id="meCustom">分别设置时限与最早出发时间</label>
  <div id="meBudget"><div class="m-line"><label for="meLimit">个人时间上限</label><strong id="meValue"></strong></div>
  <input id="meLimit" type="range" min="1" max="30" step=".1"></div>
- <details><summary>计算口径与数据说明</summary><p>按双向路网估算，步行 80 米/分，骑行 200 米/分。按分钟向前取整出发，最早时间按会合当天计算。约饭筛选中餐与快餐，饮品和食堂依赖名称或分类，书屋仅 1 条记录。校内按设施坐标与校界判断。楼栋定位、接入线和补全道路为估算，未核查门禁、停车与营业情况。底图参照 2023 年生活区与 2024 年教学区公示图。地图 © OpenStreetMap contributors。</p></details>
+ <details><summary>计算口径与数据说明</summary><p>按双向路网估算，步行 80 米/分，骑行 200 米/分。按分钟向前取整出发，最早时间按会合当天计算。约饭筛选中餐与快餐，饮品按名称或分类筛选。图书馆使用东侧环路人行道参考点，未核实实际入口。校内按设施坐标与校界判断。楼栋定位、接入线和补全道路为估算，未核查门禁、停车与营业情况。底图参照 2023 年生活区与 2024 年教学区公示图。地图 © OpenStreetMap contributors。</p></details>
  </div>
  </details>
  <div class="m-tabs" id="meStrategies">${buttons({ fair: "公平优先", efficient: "效率优先", sync: "同步到达" }, "strategy")}</div>
@@ -94,7 +94,7 @@
 </aside>
 <section class="m-center" id="meCenter" aria-label="地图与模拟出行">
  <div class="m-stage">
- <canvas id="meetCanvas" aria-label="多人会合地图，可拖动和滚轮缩放"></canvas><canvas id="meetDots" aria-hidden="true"></canvas>
+ <canvas id="meetCanvas" aria-label="多人会合地图，支持拖动、双指或滚轮缩放"></canvas><canvas id="meetDots" aria-hidden="true"></canvas>
  <div id="meSafe" aria-hidden="true"></div>
  <div id="meMapNote"></div>
  <div class="m-zoom">
@@ -130,7 +130,7 @@
   }
   const map = MeetMap($("meetCanvas"), $("meetDots"), (id, hits) => {
     if (picking >= 0) {
-      if (hits.length === 1 && id < 1000) {
+      if (hits.length === 1 && (id < 1000 || B.originById(id)?.library)) {
         setOrigin(picking, id);
         return;
       }
@@ -163,7 +163,7 @@
         (p, i) => `<div class="m-person" data-i="${i}">
  <div class="m-line"><button style="--dot:var(--member-${i})" class="m-initial" data-pick="${i}" title="从地图选择${letter(i)}的起点" aria-label="地图选点 ${letter(i)}">${letter(i)}</button>
  <span class="m-origin">
- <input data-key="id" type="search" placeholder="搜索点位" aria-label="${letter(i)}的起点" value="${esc(B.originById(p.id).name)}" title="${esc(B.originById(p.id).name + " · " + B.originById(p.id).detail)}" autocomplete="off">
+ <input data-key="id" type="search" placeholder="楼号、图书馆或商户" aria-label="${letter(i)}的起点" value="${esc(B.originById(p.id).name)}" title="${esc(B.originById(p.id).name + " · " + B.originById(p.id).detail)}" autocomplete="off">
  <span class="m-origin-display"><b>${esc(B.originById(p.id).name)}</b>${p.id < 1000 ? "<small>" + esc(B.originById(p.id).detail.split(" · ").pop().replace("附近", "")) + "</small>" : ""}${uiIcon("chevron", 15)}</span>
  </span>
  <span class="m-mode">${uiIcon(p.mode, 18)}<select data-key="mode" aria-label="${letter(i)}的方式">${options({ walk: "步行", bike: "骑行" }, p.mode)}</select>${uiIcon("chevron", 15)}</span>
@@ -197,7 +197,12 @@
       matches = [],
       count = 0;
     function page() {
-      list.insertAdjacentHTML("beforeend", pointButtons(matches.slice(count, count + 50)));
+      const batch = matches.slice(count, count + 50).map((d,i) => {
+        const group = B.originGroup(d), previous = matches[count+i-1];
+        const heading = !previous || group !== B.originGroup(previous) ? '<span class="search-section">' + group + '</span>' : '';
+        return heading + pointButtons([d]);
+      });
+      list.insertAdjacentHTML("beforeend", batch.join(""));
       count += 50;
     }
     function render() {
@@ -234,9 +239,9 @@
         render();
       },
       commit() {
-        const d = B.resolveOrigin(query, matches) || (matches.length === 1 ? matches[0] : null);
+        const d = B.resolveOrigin(query, matches);
         if (d) select(d);
-        else list.querySelector("button")?.focus();
+        else if (matches.length) box.querySelector("small").textContent = "请点选地点或按 ↓ 选择";
       },
     };
     input.parentElement.classList.add("searching");
@@ -367,7 +372,9 @@
     $("mePurpose").innerHTML = purposeIcon(c.type);
     $("meLimitText").textContent = c.custom ? "个人时限" : "每人 " + c.limit + " 分钟";
     $("meType").value = c.type;
-    $("meScope").disabled = c.type === "gate";
+    if (c.type === "library" && c.scope === "out") c.scope = "in";
+    $("meScope").value = c.scope;
+    $("meScope").disabled = c.type === "gate" || c.type === "library";
     $("meValue").textContent = c.limit + " 分钟";
     result = B.solve({ ...c, members: c.members.map((p) => ({ ...p, early: c.custom ? p.early : "" })) });
     choose(id);
@@ -378,6 +385,7 @@
     const { rows, choices, team, groups, threshold } = result,
       top = choices[c.strategy][0];
     current = rows.find((v) => v.f.id === id) || top;
+    c.selected = current?.f.id;
     active("strategy", c.strategy);
     $("meTotal").hidden = !current;
     $("meTotal").setAttribute("aria-expanded", "false");
@@ -387,7 +395,7 @@
     $("meStrategyHint").innerHTML = {
       fair: "优先缩短最远成员的用时",
       efficient: "优先减少所有人的总用时",
-      sync: `同时出发，最小化到达时间差<br>总耗时允许增加 <select id="meExtra" aria-label="总耗时增幅">${options({ 0: "0%", 10: "10%", 20: "20%", 30: "30%", 50: "50%" }, c.extra)}</select>`,
+      sync: `同时出发时的预计到达时差 · ${choices.sync.length}/${rows.length} 处参与<br>总耗时增幅不超过 <select id="meExtra" aria-label="总耗时增幅">${options({ 0: "0%", 10: "10%", 20: "20%", 30: "30%", 50: "50%" }, c.extra)}</select>`,
     }[c.strategy];
     if (c.strategy !== "sync")
       $("meStrategies").querySelector('[aria-pressed="true"]').title = $("meStrategyHint").textContent;
@@ -427,12 +435,13 @@
  <div class="m-stats">${[
    ["最长用时", v.max, "从出发到全员到齐所需的时间"],
    ["人均用时", v.sum / team.length, "所有成员的出行用时之和除以人数"],
-   ["到达时差", v.gap, "最早到达的成员等到全员到齐所需的时间"],
+   ["同时出发时差", v.gap, "假设一起出发时，最早和最晚到达的时间差"],
  ]
    .map(([a, n, hint]) => `<div title="${hint}"><b>${fixed(n)}</b><small>${a} / 分</small></div>`)
    .join("")}</div>
  </article>
- <h3 class="m-depart">建议出发时间</h3>
+ <p class="m-route-note" id="routeNotice" hidden></p>
+ <h3 class="m-depart">按时集合的建议出发时间</h3>
  ${team
    .map(
      (
@@ -537,12 +546,20 @@
     $("meCenter").dataset.layer = layer;
     $("meLegend").hidden = !pick && layer === "route";
     const paths = map.show(result, current, layer, pick, c.arrival);
+    const notice = $("routeNotice");
+    if (notice) {
+      const notes = [];
+      if (paths.some(path => path.some(n => n.assumed))) notes.push("路线包含补全道路");
+      if (current?.f.library || result.team.some(p => p.origin.library)) notes.push("图书馆按东侧路口估算");
+      notice.textContent = notes.join(" · ");
+      notice.hidden = !notes.length;
+    }
     if ($("meWarning"))
       $("meWarning").textContent =
         (paths.some((path) => path.some((n) => n.assumed)) ? "含补全道路。" : "") +
         "路线含近似接入线，请确认门禁和营业情况。";
     $("meMapNote").innerHTML = pick
-      ? `${letter(picking)} 起点 <select id="mePickType" aria-label="地图起点类别">${options({ base: "楼栋与校门", ...B.categories }, "base")}</select> <button id="meCancel">取消</button><div class="m-point-list" id="meHits"></div>`
+      ? `${letter(picking)} 起点 <select id="mePickType" aria-label="地图起点类别">${options({ base: "楼栋、校门与图书馆", ...B.categories }, "base")}</select> <button id="meCancel">取消</button><div class="m-point-list" id="meHits"></div>`
       : current
         ? "★ " + esc(current.f.name)
         : "尝试调整筛选条件";
@@ -700,9 +717,19 @@
   }
   $("meJumpSettings").onclick = () => edit(true);
   $("meJumpResults").onclick = () => edit(false);
+  const playerWidth = matchMedia("(min-width: 761px)");
+  function syncPlayer() {
+    $("meCenter").classList.toggle("m-playing", playerWidth.matches);
+    $("meShowPlayer").setAttribute("aria-expanded", String(playerWidth.matches));
+    $("meShowPlayer").title = playerWidth.matches ? "收起播放栏" : "显示播放栏";
+    if (!playerWidth.matches) stop();
+  }
+  playerWidth.addEventListener("change", syncPlayer);
+  syncPlayer();
   $("meShowPlayer").onclick = () => {
     const shown = $("meCenter").classList.toggle("m-playing");
     $("meShowPlayer").setAttribute("aria-expanded", String(shown));
+    $("meShowPlayer").title = shown ? "收起播放栏" : "显示播放栏";
     if (!shown) stop();
   };
   $("meTotal").onclick = () => {

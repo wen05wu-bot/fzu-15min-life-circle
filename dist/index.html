@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="探索大学城15分钟生活圈，评价公共设施可达性，模拟更公平的新增设施方案。"><title>福州大学旗山校区 · 15分钟生活圈</title><link rel="icon" type="image/svg+xml" href="favicon.svg?v=compass"><meta name="theme-color" content="#ffffff"><meta property="og:title" content="福州大学旗山校区 · 15分钟生活圈"><meta property="og:description" content="大学城公共服务可达性评价与选址模拟">
-<link rel="stylesheet" href="atlas.css?v=rail1">
-<link rel="stylesheet" href="process.css">
-<link rel="stylesheet" href="meeting.css?v=rail1">
+<link rel="stylesheet" href="atlas.css?v=qishan-20261226-1">
+<link rel="stylesheet" href="process.css?v=qishan-20261226-1">
+<link rel="stylesheet" href="meeting.css?v=qishan-20261226-1">
+<link rel="stylesheet" href="updates.css?v=qishan-20261226-1">
 </head><body data-view="overview">
 <a href="#workbench" class="skip-link">跳到分析工作台</a>
 <header class="site-header">
@@ -31,18 +32,24 @@
  <div class="panel-head view-title"><h1 id="pageTitle"></h1><button id="reset" class="text-button"><span data-icon="reset"></span>重置</button></div>
  <div class="controls">
  <div class="origin-group">
- <div class="panel-head"><label for="dorm">出发点</label><button id="searchToggle" class="text-button" aria-expanded="false">查找楼号</button></div>
- <div id="searchGroup" hidden><input id="originSearch" type="search" placeholder="楼号或生活区，例如 53、博学苑" aria-label="查找楼号或生活区" autocomplete="off"><p id="originSearchHint"></p></div>
+ <div class="panel-head"><label for="dorm">出发点</label><button id="searchToggle" class="text-button" aria-expanded="false">查找地点</button></div>
+ <div id="searchGroup" hidden><input id="originSearch" type="search" placeholder="楼号、生活区、校门或图书馆" aria-label="查找楼号、生活区、校门或图书馆" autocomplete="off"><p id="originSearchHint"></p></div>
  <div class="origin-display"><span data-icon="pin"></span><b id="originName"></b><small id="originArea"></small><span data-icon="chevron"></span><select id="dorm" aria-label="选择出发点"></select></div>
  </div>
- <div class="panel-head travel-title"><h2>出行方式</h2><small>15 分钟内</small></div>
+ <p id="originNote" class="library-note"></p><div class="panel-head travel-title"><h2>出行方式</h2></div>
  <div class="segmented"><button id="walk"><span data-icon="walk"></span>步行</button><button id="bike"><span data-icon="bike"></span>骑行</button></div>
+ <div class="reach-options">
+ <label>时间范围<select id="minutes"><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="15" selected>15 分钟</option><option value="20">20 分钟</option></select></label>
+ <label>设施范围<select id="scope"><option value="all">校内及周边</option><option value="in">仅校内设施</option></select></label>
+ <label class="medical-filter" hidden>医疗类型<select id="medical"><option value="all">全部医疗</option><option value="clinic">医院与诊所</option><option value="pharmacy">药房</option></select></label>
+ </div>
  <div class="service-group">
  <div class="panel-head"><h2 id="categoryLabel">设施覆盖率</h2><span id="serviceNote"></span></div>
  <div id="categories" class="categories"></div>
  </div></div>
  <div class="overview-only coverage-detail">
  <div class="panel-head"><h2 id="serviceTitle"></h2><button id="showMetrics" class="text-button">查看详情 ›</button></div>
+ <p class="coverage-hint" id="coverageHint"></p>
  <div class="coverage-figure"><strong id="coverageNumber"></strong><span id="coverageSummary"></span></div><div id="areaBreakdown"></div>
  </div>
  <div class="personal-only">
@@ -54,7 +61,7 @@
       <button id="recalculate" class="button primary" type="button" style="width:100%;margin-top:8px">重新计算生活圈</button></div></details><div class="personal-score"><span>起点服务指数</span><b id="personalScore">-<small>/100</small></b><div id="personalComment"></div></div>
 
  </div>
- <div class="simulation-box" id="simulationBox"><div class="simulation-intro"><h3>新增设施选址</h3><p>按 64 栋楼和 5 个校门等权评估，比较三种方案。</p></div><div class="simulation-fields">
+ <div class="simulation-box" id="simulationBox"><div class="simulation-intro"><h3>新增设施选址</h3><p>按 64 栋楼和 5 个校门等权评估，比较三种方案。</p></div><details class="impact" id="impact" hidden></details><div class="simulation-fields">
         <label class="field-label" for="count">新增设施数量</label><div class="count-control"><button id="minus" aria-label="减少设施数量">−</button><input id="count" type="number" min="1" max="3" value="3" aria-label="新增设施数量"><button id="plus" aria-label="增加设施数量">＋</button><span>个</span></div>
         <label class="field-label" for="objective">优先考虑</label><select id="objective"><option value="coverage">覆盖更多出发点</option><option value="time">缩短平均出行时间</option><option value="fair">兼顾服务公平性</option></select>
         </div><button id="simulate" appearance="accent">运行选址模拟 <span data-icon="arrow"></span></button></div>
@@ -74,13 +81,14 @@
  <button id="toolToggle" title="地图范围与工具" aria-label="地图范围与工具" aria-expanded="false"><span data-icon="layers"></span></button>
  </div>
  <div class="map-actions" hidden><button id="residentialView">生活区</button><button id="teachingView">教学区</button><button id="surroundingsView">校外周边</button><button id="expandMap" aria-pressed="false">展开地图</button><button id="export">导出报告</button></div>
- <div id="mapPlanBanner" hidden></div><div id="mapPopup" class="map-popup" role="status" hidden></div>
+ <div id="routeInfo" role="region" aria-live="polite" aria-label="个人路线" hidden></div>
+      <div id="mapPlanBanner" hidden></div><div id="mapPopup" class="map-popup" role="status" hidden></div>
  <div class="map-scale"></div><div class="map-legend"></div><div class="attribution">© OpenStreetMap 贡献者　·　2023 / 2024 校园规划图参考</div>
  </div></div>
 </section>
-<section class="comparison" id="comparisonSection" tabindex="-1"><div class="section-title"><div><h1>方案对比</h1><p>在相同参数下，比较现状与三种选址方案。</p></div><span id="comparisonState"></span></div><div id="comparisonContent"><button id="startSim">开始模拟</button></div><button id="saveReport" class="text-button"><span data-icon="download"></span>导出报告</button></section>
+<section class="comparison" id="comparisonSection" tabindex="-1"><div class="section-title"><div><h1>方案对比</h1><p id="compareConditions">在相同参数下，比较现状与三种选址方案。</p></div><span id="comparisonState"></span></div><div id="comparisonContent"><button id="startSim">开始模拟</button></div><button id="saveReport" class="text-button"><span data-icon="download"></span>导出报告</button></section>
 </main>
-<dialog id="shareDialog"><div class="dialog-head"><h2>分享生活圈</h2><form method="dialog"><button>关闭</button></form></div><p id="shareSummary"></p><input id="personalURL" readonly aria-label="生活圈链接"><p id="shareNotice"></p><button class="primary" id="copyPersonal">复制链接</button></dialog>
+<dialog id="shareDialog"><div class="dialog-head"><h2>分享生活圈</h2><form method="dialog"><button>关闭</button></form></div><p id="shareSummary"></p><input id="personalURL" readonly aria-label="生活圈链接"><p id="shareNotice"></p><p class="share-note" id="shareLocal"></p><button class="button secondary" id="savePersonal">保存离线结果</button><button class="primary" id="copyPersonal">复制链接</button></dialog>
 <dialog id="metricsDialog"><div class="dialog-head"><h2>出发点分析</h2><button id="hideMetrics">关闭</button></div><div class="metrics" aria-live="polite">
     <div class="metric"><span>出发点覆盖率 <span class="mini-icon" data-icon="target"></span></span><div><b id="coverage">-</b><small>%</small><em id="covNote">所选设施类别</em></div><div class="metric-track"><i id="coverageTrack"></i></div><p id="coverageExplain"></p></div>
     <div class="metric"><span>已覆盖出发点 <span class="mini-icon" data-icon="people"></span></span><div><b id="covered">-</b><small>个</small></div><p>共 <span id="totalStudents">-</span> 个出发点 · <span id="uncoveredCount">-</span> 个未覆盖</p><p id="coveredExplain"></p></div>
@@ -90,23 +98,24 @@
 <button id="downloadReport" class="primary">导出分析报告</button></dialog>
 <dialog id="methodDialog"><div class="dialog-head"><span>福州大学旗山校区</span><button id="closeDialog" class="icon-button" aria-label="关闭">×</button></div><h2>数据与计算方法</h2>
 <p>研究区域采用用户提供的 OSM 福州大学旗山校区多面边界，面积约2.203平方公里。校门图层有5个点但没有正式门名，按源记录顺序编号。以用户最新校园导览图为楼号和排列依据，地图收录1—64号楼。保留此前详细地图中41栋楼的参考坐标；补充21栋，修正19、64号楼位置。新增及修正坐标以各区已有参考楼栋为锚点，对导览图作分区近似配准，不是实测位置或入口。共69个出发点，未提供人数表，统计按点等权计算，不代表学生人口覆盖。</p>
-<p>校园建筑、绿地、水域与运动场参照闽侯县人民政府公示的生活区（2023 年）和教学区（2024 年）总平面图，分别近似配准并简化绘制。教学区建筑另参考地图截图与卫星影像。蓝色表示教学楼与图书馆，浅紫色表示科研实验用房，浅棕色表示行政和公共服务建筑，青绿色表示体育场馆。棕色虚线表示总图标注的部分规划建筑，建设情况以现场为准。图形仅供辨识方位，通行时间仍按项目路网和原有起点计算。</p><div class="method-grid"><article><h3>真实数据来源</h3><p>福州POI_高等学校_多边形.geojson（OSM relation/12658065）；福州大学校门.shp；福州市路网OSM.geojson；闽侯县_POI_WGS84.geojson。POI已由提供者从GCJ-02近似转换为WGS84，本次不重复纠偏。</p></article>
+<p>校园建筑、绿地、水域与运动场参照闽侯县人民政府公示的生活区（2023 年）和教学区（2024 年）总平面图，分别近似配准并简化绘制。教学区建筑另参考地图截图与卫星影像。蓝色表示教学楼与图书馆，浅紫色表示科研实验用房，浅棕色表示行政和公共服务建筑，青绿色表示体育场馆。棕色虚线表示总图标注的部分规划建筑，建设情况以现场为准。图形仅供辨识方位，通行时间仍按项目路网和所选起点计算。</p><div class="method-grid"><article><h3>真实数据来源</h3><p>福州POI_高等学校_多边形.geojson（OSM relation/12658065）；福州大学校门.shp；福州市路网OSM.geojson；闽侯县_POI_WGS84.geojson。POI已由提供者从GCJ-02近似转换为WGS84，本次不重复纠偏。</p></article>
 <article><h3>范围与路网</h3><p>校区外扩3公里筛选设施、3.2公里截取道路，保留校外服务机会。按共享顶点建立路网，不把所有平面交叉自动连通。基础路网排除高速、主干快速路、施工及禁止步行/私人道路；周边通行情景补回旗山大道112段及东北侧国宾大道29段OSM中心线，并接入路网重新计算，不作为已核实人行道路，仍不接入标有禁止步行、私人、桥梁或隧道的路段；骑行另外排除台阶和禁止骑行路段。采用双向通行估算，未核实门禁、开放时段和骑行单行限制。</p></article>
-<article><h3>距离与接入</h3><p>用UTM 50N（EPSG:32650）米制计算真实线段长度，Dijkstra计算最短路。步行80米/分钟、骑行200米/分钟，阈值15分钟。校门和POI接入最近道路并计入连接距离，POI最大150米；直线接入未核实围墙及入口。不连通点保留为不连通，不虚构道路。整体平均时间在存在不连通时显示“-”。</p></article>
-<article><h3>分类与选址</h3><p>采用餐饮、医院/诊所/药房、运动场馆、购物、文化设施五类，排除名称标记停业的记录。共有1,677个接入设施，其中文化类只有1条，可能存在明显漏采。24个候选点由校内真实道路顶点空间抽样，仅用于教学模拟，未验证土地可建设性。覆盖优先、时间优先、均衡优先按同一组69个出发点比较。</p></article></div>
+<article><h3>距离与接入</h3><p>用UTM 50N（EPSG:32650）米制计算真实线段长度，Dijkstra计算最短路。步行80米/分钟、骑行200米/分钟，默认15分钟，可选5、10、15或20分钟。设施范围只筛选目的地，路线仍可经过校外道路。校门和POI接入最近道路并计入连接距离，POI最大150米；直线接入未核实围墙及入口。不连通点保留为不连通，不虚构道路。整体平均时间在存在不连通时显示“-”。</p></article>
+<article><h3>分类与选址</h3><p>采用餐饮、医院/诊所/药房、运动场馆、购物、文化设施五类，排除名称标记停业的记录。共有1,674个接入设施，已排除宠物医疗。文化类只收录图书馆和大梦书屋。图书馆按总图东侧环路上的参考点计算，未核实入口，不计入69个等权起点。24个候选点由校内真实道路顶点空间抽样，仅用于教学模拟，未验证土地可建设性。覆盖优先、时间优先、均衡优先按同一组69个出发点比较。</p></article></div>
 <p>楼栋配准：北图使用悦动健身俱乐部与蜜雪冰城两个地标作相似变换；南图使用茶百道、麦当劳、兴福兴超市与筑安商业中心四个地标作仿射变换。地标拟合残差不代表楼栋实际定位精度；楼栋分组依据截图区域，需实地核验。新导览图优先：19号楼位于二区20号楼东侧；64号楼位于四区43号楼东北侧。示意图不按比例，近似配准不能反映真实距离与入口，路线仅作教学估算。楼栋连接最近道路，最长约44.1米，穿墙或出入口条件未核实。</p><p class="method-note">数据缺失不等于现实服务缺失。原基础路网有28个连通分量、113个与校门不连通的POI；当前计算默认包含周边道路补全情景。截图中的绿色交通状态线不作为步行通行证明。需要楼栋实测入口、宿舍人口、完整文化设施和实地通行条件后，才能作学生生活圈的正式结论。</p>
-<p>个人生活圈指数按15分钟内能否到达加权。均衡度采用连续服务得分1/(1+通行分钟/15)，按当前需求权重汇总后计算（1−等权基尼系数）×100。覆盖优先先最大化新增覆盖，再缩短原未覆盖出发点的总时间；时间优先最小化所有出发点总时间；公平优先最小化最远出发点的时间，再提高均衡度。三个目标均枚举全部候选组合，并优先减少不连通情况。没有学生人口数据，按出发点等权计算。</p>
+<p>个人生活圈指数按所选时限内能否到达加权。均衡度采用连续服务得分1/(1+通行分钟/所选分钟数)，按当前需求权重汇总后计算（1−等权基尼系数）×100。覆盖优先先最大化新增覆盖，再缩短原未覆盖出发点的总时间；时间优先最小化所有出发点总时间；公平优先最小化最远出发点的时间，再提高均衡度。三个目标均枚举全部候选组合，并优先减少不连通情况。没有学生人口数据，按出发点等权计算。</p>
 <p><a href="data-report.json" target="_blank" rel="noopener">查看数据处理报告</a> · <a href="residential-origins.geojson" download>下载楼栋参考点</a> · <a href="campus-boundary.geojson" download>下载校区边界</a> · 地图数据 © OpenStreetMap contributors</p><button class="button primary" id="understood">关闭</button></dialog>
 
 <div class="toast" id="toast" role="status"></div>
 
-<script src="icons.js"></script><script src="fzu-data.js"></script><script src="model.js?v=origins1"></script><script src="building-catalog.js"></script>
-<script src="campus-plan.js?v=teaching3"></script><script src="atlas-map.js?v=teaching3"></script>
-<script src="app.js?v=teaching3"></script>
-<script src="process.js?v=20261028-process"></script>
-<script src="meeting-model.js?v=origins1"></script>
-<script src="meeting-map.js?v=teaching3"></script>
-<script src="meeting-qr.js"></script>
-<script src="meeting-share.js?v=origins1"></script>
-<script src="meeting.js?v=plan2"></script>
+<script src="icons.js?v=qishan-20261226-1"></script><script src="fzu-data.js?v=qishan-20261226-1"></script><script src="model.js?v=qishan-20261226-1"></script><script src="building-catalog.js?v=qishan-20261226-1"></script>
+<script src="campus-plan.js?v=qishan-20261226-1"></script><script src="atlas-map.js?v=qishan-20261226-1"></script>
+<script src="circle.js?v=qishan-20261226-1"></script><script src="route-tools.js?v=qishan-20261226-1"></script>
+<script src="app.js?v=qishan-20261226-1"></script>
+<script src="process.js?v=qishan-20261226-1"></script>
+<script src="meeting-model.js?v=qishan-20261226-1"></script>
+<script src="meeting-map.js?v=qishan-20261226-1"></script>
+<script src="meeting-qr.js?v=qishan-20261226-1"></script>
+<script src="meeting-share.js?v=qishan-20261226-1"></script>
+<script src="meeting.js?v=qishan-20261226-1"></script>
 </body></html>

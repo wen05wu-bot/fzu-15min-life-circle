@@ -6,6 +6,23 @@
   /* 浏览器入口是 FZU_DATA。dorms 同时包含楼栋与校门，字段名沿用早期版本。 */
   const { nodes, edges, dorms, facilities, candidates } = data;
   const blocked = () => false;
+  // 图书馆单独供个人查询。总览、均衡度和选址始终使用原来的 69 个起点。
+  const facilityById = new Map(facilities.map((f) => [f.id, f]));
+  const library = facilities.find((f) => f.library);
+  const origins = [...dorms, { ...library, id: dorms.length, group: "教学区", kind: "library" }];
+  let minutes = 15, scope = "all", medical = "all", active = facilities;
+  function configure(options = {}) {
+    const next = options.minutes ?? 15, range = options.scope ?? "all", care = options.medical ?? "all";
+    if (![5, 10, 15, 20].includes(next) || !["all", "in"].includes(range) ||
+        !["all", "pharmacy", "clinic"].includes(care)) throw Error("分析参数无效");
+    minutes = next;
+    if (range === scope && medical === care) return;
+    scope = range;
+    medical = care;
+    active = facilities.filter((f) => (scope === "all" || f.inside) &&
+      (f.type !== "medical" || medical === "all" || f.services.includes(medical)));
+    nearCache.clear();
+  }
   /* 将路段拆成两条邻接记录。记录依次保存邻点、长度（米）、骑行属性和道路补全标记。 */
   const adjacency = nodes.map(() => []);
   edges.forEach((e) => {
@@ -86,7 +103,7 @@
     if (m === void 0) {
       m = Infinity;
       const ds = distancesFrom(node, mode);
-      for (const f of facilities) if (f.type === type) m = Math.min(m, ds[f.node]);
+      for (const f of active) if (f.type === type) m = Math.min(m, ds[f.node]);
       nearCache.set(key, m);
     }
     for (const n of extra) m = Math.min(m, distance(node, n, mode));
@@ -100,40 +117,40 @@
     for (let i = 0; i < dorms.length; i++) for (let j = 0; j < dorms.length; j++) n += dorms[i].pop * dorms[j].pop * Math.abs(scores[i] - scores[j]);
     return n / (2 * population * population * mean);
   }
-  /* 按 1 / (1 + 时间 / 15) 计算连续服务便利度，与需求权重相乘后求和。该得分用于均衡度。 */
+  /* 按 1 / (1 + 时间 / minutes) 计算连续服务便利度，与需求权重相乘后求和。该得分用于均衡度。 */
   function serviceScores(mode, weights, type = null, extra = []) {
     const w = normalize(weights);
     if (!w) throw new Error("请至少设置一项非零需求权重");
-    return dorms.map((d) => types.reduce((sum, t, i) => sum + (w[i] ? w[i] / (1 + nearest(d.node, t.id, mode, t.id === type ? extra : []) / 15) : 0), 0));
+    return dorms.map((d) => types.reduce((sum, t, i) => sum + (w[i] ? w[i] / (1 + nearest(d.node, t.id, mode, t.id === type ? extra : []) / minutes) : 0), 0));
   }
-  /* 在同一组出发点上评价某一类设施。统计 15 分钟覆盖、平均与最远时间，并按连续得分计算均衡度。 */
+  /* 在同一组出发点上评价某一类设施。统计 所选时限覆盖、平均与最远时间，并按连续得分计算均衡度。 */
   function evaluate(type, mode, weights, extra = []) {
     const w = normalize(weights);
     if (!w) throw new Error("请至少设置一项非零需求权重");
     const times = dorms.map((d) => nearest(d.node, type, mode, extra));
-    const scores = dorms.map((d) => types.reduce((s, t, i) => s + (nearest(d.node, t.id, mode, t.id === type ? extra : []) <= 15 ? w[i] : 0), 0));
-    const covered = dorms.reduce((s, d, i) => s + (times[i] <= 15 ? d.pop : 0), 0);
+    const scores = dorms.map((d) => types.reduce((s, t, i) => s + (nearest(d.node, t.id, mode, t.id === type ? extra : []) <= minutes ? w[i] : 0), 0));
+    const covered = dorms.reduce((s, d, i) => s + (times[i] <= minutes ? d.pop : 0), 0);
     const disconnected = dorms.reduce((s, d, i) => s + (!Number.isFinite(times[i]) ? d.pop : 0), 0);
-    /* 总体平均时间包含超过 15 分钟的可达点。存在不连通点时返回 null。 */
+    /* 总体平均时间包含超过 所选时限的可达点。存在不连通点时返回 null。 */
     const avg = disconnected ? null : times.reduce((s, t, i) => s + t * dorms[i].pop, 0) / population;
     const travelScores = serviceScores(mode, weights, type, extra), gini = weightedGini(travelScores);
     return { times, scores, travelScores, maxTime: Math.max(...times), covered, coverage: covered / population * 100, avg, gini, fairness: gini === null ? null : (1 - gini) * 100, disconnected };
   }
-  /* 单个起点的个人指数是 15 分钟内可达类别的归一化权重之和，再换算至百分制。 */
+  /* 单个起点的个人指数是 所选时限内可达类别的归一化权重之和，再换算至百分制。 */
   function personal(dormId, mode, weights) {
     const w = normalize(weights);
     if (!w) return null;
-    return types.reduce((s, t, i) => s + (nearest(dorms[dormId].node, t.id, mode) <= 15 ? w[i] : 0), 0) * 100;
+    return types.reduce((s, t, i) => s + (nearest(origins[dormId].node, t.id, mode) <= minutes ? w[i] : 0), 0) * 100;
   }
   /* 从校内候选点中选择 1–3 处。每组都保留现有设施，同时比较覆盖、时间和公平目标。 */
   function optimize(type, mode, weights, count) {
     if (!Number.isInteger(count) || count < 1 || count > 3) throw new Error("新增设施数量应为1至3个");
     const base = evaluate(type, mode, weights);
-    const existing = new Set(facilities.filter((f) => f.type === type).map((f) => f.node));
+    const existing = new Set(active.filter((f) => f.type === type).map((f) => f.node));
     /* 候选节点须能从至少一个出发点到达，且该节点上没有现有同类设施。 */
     const eligible = candidates.filter((c) => !existing.has(c.node) && dorms.some((d) => Number.isFinite(distance(d.node, c.node, mode))));
     if (eligible.length < count) throw new Error("没有足够的可行候选点，请减少新增数量");
-    const unserved = dorms.map((d, i) => i).filter((i) => base.times[i] > 15);
+    const unserved = dorms.map((d, i) => i).filter((i) => base.times[i] > minutes);
     const best = { coverage: null, time: null, fair: null };
     let combinations = 0;
     const summary = (m) => ({ covered: m.covered, coverage: m.coverage, avg: m.avg, maxTime: m.maxTime, fairness: m.fairness, disconnected: m.disconnected });
@@ -176,12 +193,12 @@
       for (let i = start; i <= eligible.length - (count - chosen.length); i++) visit(i + 1, [...chosen, eligible[i]]);
     }
     visit(0, []);
-    /* 所有出发点已有 15 分钟覆盖时，覆盖方案采用现状，其他目标照常给出组合。 */
+    /* 所有出发点已有 所选时限覆盖时，覆盖方案采用现状，其他目标照常给出组合。 */
     if (base.covered === population) best.coverage = { key: "coverage", points: [], metrics: base, newCovered: 0, noNeed: true, message: "当前已全部覆盖，无新增覆盖需求" };
-    return { base, plans: best, combinations, type, mode, count, weights: { ...weights }, trace };
+    return { base, plans: best, combinations, type, mode, count, minutes, scope, medical, weights: { ...weights }, trace };
   }
   /* 同一套模型供浏览器页面和 Node.js 回归检查使用。 */
-  const api = { types, nodes, edges, distances, dorms, facilities, candidates, population, normalize, nearest, weightedGini, serviceScores, evaluate, personal, optimize, speed, blocked, distance, distancesFrom, data };
+  const api = { configure, origins, library, facilityById, get active() { return active; }, types, nodes, edges, distances, dorms, facilities, candidates, population, normalize, nearest, weightedGini, serviceScores, evaluate, personal, optimize, speed, blocked, distance, distancesFrom, data };
   root.CampusModel = api;
   if (typeof module !== "undefined") module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

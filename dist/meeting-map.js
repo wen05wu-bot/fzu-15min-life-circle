@@ -2,6 +2,7 @@
 window.MeetMap = function (canvas, overlay, onPick) {
   const M = CampusModel,
     B = MeetModel;
+  const baseOrigins = [...M.dorms, ...B.origins.filter(d => d.library)]
   const colors = ["#406eaf", "#cf8147", "#8871b1", "#308181", "#ad547a", "#805d3e", "#78804b", "#4d558f"];
   let pixels = [],
     arrival = "";
@@ -18,7 +19,7 @@ window.MeetMap = function (canvas, overlay, onPick) {
     elapsed = 0,
     focus = -1,
     picking = false,
-    pickList = M.dorms,
+    pickList = baseOrigins,
     drag,
     frame,
     phase = Infinity;
@@ -39,12 +40,20 @@ window.MeetMap = function (canvas, overlay, onPick) {
   // 以可用区域为准，避开地图模式、播放条和缩放控件。
   const safe = document.getElementById("meSafe");
   function viewport() {
-    return {
-      x: safe.offsetLeft + safe.offsetWidth / 2,
-      y: safe.offsetTop + safe.offsetHeight / 2,
-      width: safe.offsetWidth,
-      height: safe.offsetHeight,
-    };
+    const bounds = canvas.getBoundingClientRect()
+    const padding = bounds.width < 550 ? 24 : 34
+    let top = safe.offsetTop, bottom = top + safe.offsetHeight
+    const left = safe.offsetLeft
+    let right = left + safe.offsetWidth
+    for (const el of document.querySelectorAll("#mePlayer,#meLegend,#meLayers,#meMapNote,.m-zoom")) {
+      const box = el.getBoundingClientRect()
+      if (!box.height || !box.width) continue
+      if (el.matches("#mePlayer,#meLegend")) bottom = Math.min(bottom,box.top-bounds.top-padding)
+      else if (el.matches(".m-zoom")) right = Math.min(right,box.left-bounds.left-padding)
+      else top = Math.max(top, Math.min(bounds.height*.39, box.bottom-bounds.top+padding))
+    }
+    if (bottom - top < 60) top = Math.max(padding, bottom - 60)
+    return { x: (left+right)/2, y: (top+bottom)/2, width: Math.max(60,right-left), height: Math.max(60,bottom-top) }
   }
   function fit(exporting = false) {
     if (!r || !canvas.clientWidth) return;
@@ -271,23 +280,47 @@ window.MeetMap = function (canvas, overlay, onPick) {
     const free = (x, y, rx, ry) =>
       within(x, y, rx, ry) &&
       !reserved.some(([a, b, u, v]) => Math.abs(x - a) < rx + u + 2 && Math.abs(y - b) < ry + v + 2);
-    const group = new Map();
+    // 只挪动符号。短引线指回真实起点，已经占用的控件、会合点及成员均需避让。
+    const blocked = reserved.filter(([, , u, v]) => u > 3 || v > 3)
+    if (mark) {
+      const [x, y] = xy(node(mark.f.node))
+      blocked.push([x, y - (small ? 19 : 26), small ? 18 : 24, small ? 23 : 31])
+    }
     const members = r.team.map((p, i) => {
-      const id = p.origin.node,
-        [ax, ay] = xy(node(id));
-      const count = r.team.filter((t) => t.origin.node === id).length;
-      const rank = group.get(id) || 0;
-      group.set(id, rank + 1);
-      const angle = (2 * Math.PI * rank) / count - Math.PI / 2;
-      const ring =
-        count > 1 || mark?.f.node === id
-          ? Math.max(mark?.f.node === id ? 75 : 34, (count * (radius + 2)) / 3)
-          : 0;
-      const x = ax + ring * Math.cos(angle),
-        y = ay + ring * Math.sin(angle);
-      reserved.push([x, y, radius, radius]);
-      return { x, y, i, name: p.origin.name };
-    });
+      const [ax, ay] = xy(node(p.origin.node))
+      let x = ax, y = ay
+      if (ax < -radius || ay < -radius || ax > w+radius || ay > h+radius) return null
+      const vacant = (px, py) => within(px,py,radius+2,radius+2) &&
+        !blocked.some(([a,b,u,v]) => Math.abs(px-a) < u+radius+4 && Math.abs(py-b) < v+radius+4)
+      if (!vacant(x,y)) {
+        search: for (let d = 10; d < 240; d += 7) {
+          const count = Math.max(12, Math.ceil(2*Math.PI*d/10))
+          for (let j=0; j<count; j++) {
+            const angle = (j/count + i/8) * Math.PI * 2
+            const px = ax + Math.cos(angle)*d, py = ay + Math.sin(angle)*d
+            if (!vacant(px,py)) continue
+            x = px
+            y = py
+            break search
+          }
+        }
+        ctx.save()
+        ctx.beginPath()
+        ctx.moveTo(ax,ay)
+        ctx.lineTo(x,y)
+        ctx.strokeStyle = bg
+        ctx.lineWidth = 3.5
+        ctx.stroke()
+        ctx.strokeStyle = colors[i]
+        ctx.lineWidth = 1.8
+        ctx.stroke()
+        dot(ctx,ax,ay,colors[i],3.2)
+        ctx.restore()
+      }
+      blocked.push([x,y,radius,radius])
+      reserved.push([x,y,radius,radius])
+      return { x, y, i, name: p.origin.name }
+    }).filter(Boolean)
     if (mark) {
       const [x, y] = xy(node(mark.f.node)),
         rad = small ? 16 : 21,
@@ -416,7 +449,7 @@ window.MeetMap = function (canvas, overlay, onPick) {
           dot(ctx, x, y, "#315984", 11, d.number ? String(d.number) : "门" + (d.id + 1));
         else {
           dot(ctx, x, y, d.kind === "plan" ? "#8054ba" : "#3975a9", k < 1 ? 4 : 6);
-          if (k >= 4 || pickList.length <= 15) {
+          if (d.library || k >= 4 || pickList.length <= 15) {
             ctx.lineWidth = 3;
             ctx.strokeStyle = bg;
             ctx.strokeText(d.name, x, y - 16);
@@ -492,6 +525,13 @@ window.MeetMap = function (canvas, overlay, onPick) {
     e.preventDefault();
     zoom(Math.exp(-Math.sign(e.deltaY) * 0.17), e.offsetX, e.offsetY);
   };
+  RouteTools.pinch(canvas, () => { drag = null }, (from,to,factor) => {
+    const old = k
+    k = Math.min(42,Math.max(0.01,k * factor))
+    cx += (from.x-w/2)/old - (to.x-w/2)/k
+    cy += (from.y-h/2)/old - (to.y-h/2)/k
+    schedule()
+  })
   canvas.onpointerdown = (e) => {
     canvas.setPointerCapture(e.pointerId);
     drag = { x: e.clientX, y: e.clientY, cx, cy };
@@ -538,6 +578,7 @@ window.MeetMap = function (canvas, overlay, onPick) {
   const observer = new ResizeObserver(() => fit());
   observer.observe(canvas);
   observer.observe(safe);
+  for (const el of document.querySelectorAll("#mePlayer, #meMapNote, #meLegend, #meLayers")) observer.observe(el);
   window.addEventListener("campus-theme", schedule);
   function snapshot() {
     // 按导出尺寸重新计算视口，避免拉伸手机竖屏地图。
@@ -565,12 +606,12 @@ window.MeetMap = function (canvas, overlay, onPick) {
     draw,
     snapshot,
     filterOrigins(kind) {
-      pickList = kind === "base" ? M.dorms : B.searchOrigins("", kind);
+      pickList = kind === "base" ? baseOrigins : B.searchOrigins("", kind);
       fit();
     },
     show(result, row, mode, pick, time) {
       arrival = time || document.getElementById("meArrival")?.value || "";
-      pickList = M.dorms;
+      pickList = baseOrigins;
       r = result;
       selected = row;
       layer = mode;

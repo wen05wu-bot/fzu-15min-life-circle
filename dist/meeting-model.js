@@ -6,7 +6,7 @@
     food: "全部餐饮",
     chinese: "中餐",
     fast: "快餐",
-    canteen: "食堂",
+    library: "图书馆",
     drink: "饮品",
     sports: "运动",
     commerce: "购物",
@@ -19,7 +19,6 @@
     meal: /中餐厅|快餐厅/,
     chinese: /中餐厅/,
     fast: /快餐厅/,
-    canteen: /食堂|餐厅.*食堂/,
     drink: /咖啡|奶茶|茶饮|饮品|冷饮|果汁|茶坊|茶艺|蜜雪|瑞幸|茶百道/,
   };
   const gates = M.dorms.filter((d) => d.kind === "gate").map((d) => ({ ...d, id: -1 - d.id }));
@@ -51,7 +50,7 @@
         ...f,
         id: 1000 + f.id,
         kind: f.type,
-        detail: [categories[f.type], inside.has(f.id) ? "校内" : "校外", "POI " + f.id].join(" · "),
+        detail: f.library ? "校内 · 图书馆东侧路口（参考）" : [categories[f.type], inside.has(f.id) ? "校内" : "校外", "POI " + f.id].join(" · "),
       })),
     ...M.candidates.map((f) => ({
       ...f,
@@ -66,8 +65,9 @@
   const normalize = (s) => s.normalize("NFKC").replace(/\s/g, "").toLowerCase();
   const searchIndex = origins.map((d) => ({
     d,
-    key: normalize(d.name + " " + d.detail + " " + (d.category || "")),
+    key: normalize(d.name + " " + d.detail + " " + (d.category || "") + " " + (d.aliases || []).join(" ")),
   }));
+  const originGroup = d => d.kind === "plan" ? "模拟候选点" : d.inside === false ? "校外设施" : "校内地点与校门";
   function searchOrigins(query, kind = "all") {
     const key = normalize(query);
     const matches = searchIndex
@@ -80,7 +80,7 @@
   function resolveOrigin(query, list = origins) {
     const key = normalize(query);
     if (!key) return;
-    const matches = list.filter((d) => normalize(d.name) === key || (d.number && String(d.number) === key));
+    const matches = list.filter((d) => normalize(d.name) === key || d.aliases?.some((alias) => normalize(alias) === key) || (d.number && String(d.number) === key));
     if (matches.length === 1) return matches[0];
   }
   function places(type, scope) {
@@ -89,9 +89,10 @@
       (f) =>
         (scope === "all" || inside.has(f.id) === (scope === "in")) &&
         (type === "any" ||
-          f.type === type ||
+          (type === "library" && f.library) ||
+          (f.type === type && !f.library) ||
           (f.type === "food" &&
-            filters[type]?.test(f.category + (type === "drink" || type === "canteen" ? f.name : "")))),
+            filters[type]?.test(f.category + (type === "drink" ? f.name : "")))),
     );
   }
   const minutes = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3));
@@ -189,6 +190,7 @@
       });
       if (!edge) throw Error("最短路不连续");
       path.at(-1).assumed = !!edge.assumed;
+      path.at(-1).connector = !!edge.connector;
       u = edge.a === u ? edge.b : edge.a;
     }
     return path.reverse();
@@ -236,6 +238,7 @@
   }
   const api = {
     origins,
+    originGroup,
     categories,
     originById,
     searchOrigins,

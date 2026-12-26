@@ -140,6 +140,7 @@ window.AtlasMap = (() => {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
+    const visible = []
     function label(x, y, text, angle, num) {
       const px = (x - cx) * k + w / 2,
         py = (y - cy) * k + h / 2;
@@ -157,6 +158,7 @@ window.AtlasMap = (() => {
       )
         return;
       reserved.push([px, py, dx, dy]);
+      if (!num && angle == null && CampusPlan.labels.some(item => item[2] === text)) visible.push({px,py,dx,dy,text});
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(a);
@@ -177,6 +179,7 @@ window.AtlasMap = (() => {
     if (dorms && k >= 2.65)
       for (let [id, [x, y]] of Object.entries(CampusPlan.centres)) label(x, y, id, null, true);
     ctx.restore();
+    return visible
   }
   function ruler(el, k) {
     const metres =

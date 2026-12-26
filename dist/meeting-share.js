@@ -81,17 +81,17 @@ window.MeetShare = (() => {
     $("msClose").onclick = () => dialog.close();
     const cv = $("msCard"),
       ctx = cv.getContext("2d");
-    const local = ["localhost", "127.0.0.1", "[::1]", ""].includes(location.hostname);
+    const previewOnly = Circle.isLocal() && (c.type === "library" || row.f.library || r.team.some(p => p.origin.library));
     function render() {
       const full = $("msFull").checked;
       $("msCopy").textContent = "复制安排";
       $("msCopyLink").textContent = "复制方案链接";
-      $("msURL").hidden = !full;
-      $("msNote").textContent = full
-        ? local
-          ? "本地预览链接和二维码含本机地址或文件路径，仅供本机测试。上线后再发给同行者。"
-          : "完整卡片包含路线与还原方案的二维码。"
-        : "默认仅分享地点、时间与匿名出发安排。";
+      const withQR = full && !previewOnly;
+      $("msURL").hidden = !withQR;
+      $("msLink").value = "";
+      $("msNote").textContent = !full ? "默认仅分享地点、时间与匿名出发安排。" :
+        previewOnly ? "线上版尚未收录图书馆。请保存完整路线图片或复制安排，本次不生成二维码。" :
+        "卡片和二维码含起点、时间限制，仅分享给同行者。" + Circle.localNotice(false);
       const lines = r.team.map(
         (p, i) =>
           String.fromCharCode(65 + i) +
@@ -104,10 +104,13 @@ window.MeetShare = (() => {
       );
       $("msText").value = [
         "福大约见 · " + c.arrival + " 在 " + row.f.name + " 集合",
+        "按时集合的建议出发时间",
         ...lines,
+        ...(c.strategy === "sync" ? ["同时出发时的预计到达时差约 " + row.gap.toFixed(1) + " 分钟"] : []),
+        ...(row.f.library ? ["图书馆按东侧环路参考点估算，请确认入口。"] : []),
         "已预留 " + c.buffer + " 分钟 · 时间为路网估算",
       ].join("\n");
-      cv.height = 380 + lines.length * 58 + (full ? 730 : 0);
+      cv.height = 430 + lines.length * 58 + (full ? 455 : 0) + (withQR ? 275 : 0);
       ctx.fillStyle = "#edf6f8";
       ctx.fillRect(0, 0, 780, cv.height);
       function text(t, x, y, size, color = "#173f49", max = 696) {
@@ -123,11 +126,14 @@ window.MeetShare = (() => {
         ctx.drawImage(map.snapshot(), 42, y, 696, 420);
         y += 455;
       }
+      text("按时集合的建议出发时间" + (c.strategy === "sync" ? "　同时出发时差约 " + row.gap.toFixed(1) + " 分钟" : ""), 42, y + 21, 24);
+      y += 48;
       lines.forEach((l, i) => text(l, 42, y + 32 + i * 58, 31, map.colors[i]));
       y += lines.length * 58;
       text("预留 " + c.buffer + " 分钟 · 路网估算，请确认营业与通行情况", 42, y + 70, 23);
-      if (full) {
-        const url = link(c, row);
+      if (full && !withQR) text("图书馆按东侧环路参考点估算　·　地图 © OpenStreetMap 贡献者", 42, y + 100, 20);
+      if (withQR) {
+        const url = Circle.shareBase() + new URL(link(c, row)).hash;
         $("msLink").value = url;
         const qr = qrcode(0, "M");
         qr.addData(url);

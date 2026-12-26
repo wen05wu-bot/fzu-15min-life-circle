@@ -15,6 +15,9 @@ const state = {
   view: "overview",
   simulation: null,
   plan: "coverage",
+  minutes: 15,
+  scope: "all",
+  medical: "all",
   zoom: 2.8,
   panX: 0,
   panY: 0,
@@ -80,7 +83,7 @@ for (const id of ["downloadReport", "saveReport"]) $(id).onclick = () => $("expo
 $("searchToggle").onclick = () => {
   const show = $("searchGroup").hidden;
   $("searchGroup").hidden = !show;
-  $("searchToggle").textContent = show ? "收起查找" : "查找楼号";
+  $("searchToggle").textContent = show ? "收起查找" : "查找地点";
   $("searchToggle").setAttribute("aria-expanded", String(show));
   if (show) $("originSearch").focus();
   else {
@@ -112,6 +115,7 @@ function setView(view, scroll = true) {
   setSheet(false);
   navOpen(false);
   toolsOpen(false);
+  if (state.view === "comparison" && view !== "comparison") $("toast").classList.remove("show");
   state.view = view;
   $("mainContent").hidden = view === "meeting";
   $("meet").hidden = view !== "meeting";
@@ -150,7 +154,8 @@ function clearSimulation() {
   }
 }
 function changed() {
-  clearSimulation();
+  if (!isPersonal() || state.simulation?.mode !== state.mode ||
+      state.simulation && Object.keys(Circle.params(state)).some(key => state[key] !== state.simulation[key])) clearSimulation();
   update();
 }
 /* 按生活区分组生成出发点选项，并匹配楼号或分区名。筛选时保留当前选择。 */
@@ -159,6 +164,7 @@ function renderOriginOptions(query = "") {
     .map((b) => ({
       value: b.originId === null ? "pending:" + b.number : String(b.originId),
       name: b.name,
+      number: b.number,
       group: b.schematicGroup,
       label: b.name,
     }))
@@ -166,8 +172,9 @@ function renderOriginOptions(query = "") {
       M.dorms
         .filter((d) => d.kind !== "building")
         .map((d) => ({ value: String(d.id), name: d.name, group: "校门", label: d.name })),
+      M.origins.filter((d) => d.library).map((d) => ({ ...d, value: String(d.id), label: d.name })),
     );
-  const matches = (d) => !query || (d.name + d.group).includes(query);
+  const matches = (d) => Circle.matches(d, query);
   const groups = [...new Set(entries.map((d) => d.group))];
   $("dorm").innerHTML = groups
     .map((group) => {
@@ -187,7 +194,7 @@ function renderOriginOptions(query = "") {
   const hits = entries.filter(matches).length;
   $("originSearchHint").textContent = hits
     ? "匹配 " + hits + " 项 · 所有楼栋均可选作出发点"
-    : "未找到该楼号，已保留当前出发点";
+    : "未找到该地点，已保留当前出发点";
 }
 renderOriginOptions();
 $("originSearch").oninput = (e) => renderOriginOptions(e.target.value.trim());
@@ -202,8 +209,8 @@ function fitMap(x, y, spanX, spanY, draw = true) {
 }
 function focusDefault(draw = true) {
   if (isPersonal()) {
-    const n = M.nodes[M.dorms[state.dorm].node];
-    const span = state.mode === "bike" ? 550 : 310;
+    const n = M.nodes[M.origins[state.dorm].node];
+    const span = (state.mode === "bike" ? 550 : 310) * Math.max(0.55, state.minutes / 15);
     fitMap(n.x, n.y, span * 0.86, span, draw);
   } else if (mobileLayout.matches) fitMap(463, 442, 320, 312, draw);
   else fitMap(486, 403, 355, 351, draw);
@@ -269,7 +276,7 @@ $("dorm").onchange = (e) => selectDorm(Number(e.target.value));
 $("originSearch").addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || e.isComposing) return;
   const q = e.target.value.trim();
-  const match = M.dorms.find((d) => d.name === q || String(d.number) === q);
+  const match = M.origins.find((d) => Circle.matches(d, q, true));
   if (match) selectDorm(match.id);
 });
 $("categories").onclick = (e) => {
@@ -290,6 +297,13 @@ function setMode(mode) {
   state.mode = mode;
   if (isPersonal()) focusDefault(false);
   changed();
+}
+for (const key of ["minutes", "scope", "medical"]) {
+  $(key).onchange = () => {
+    state[key] = key === "minutes" ? Number($(key).value) : $(key).value;
+    if (isPersonal()) focusDefault(false);
+    changed();
+  };
 }
 $("walk").onclick = () => setMode("walk");
 $("bike").onclick = () => setMode("bike");
@@ -319,7 +333,7 @@ $("recalculate").onclick = () => {
   state.allPlaces = true;
   changed();
   $("weightMessage").textContent = "个性化模式已应用，设施类别已取消选中";
-  toast("生活圈已重新计算，地图仅显示15分钟内可达设施");
+  toast(`生活圈已重新计算，地图仅显示${state.minutes}分钟内可达设施`);
 };
 $("reset").onclick = () => {
   Object.assign(state, {
@@ -329,6 +343,10 @@ $("reset").onclick = () => {
     allPlaces: false,
     personalized: false,
     mode: "walk",
+    minutes: 15,
+    scope: "all",
+    medical: "all",
+    plan: "coverage",
     layer: true,
     zoom: 2.8,
     panX: 0,
@@ -341,6 +359,7 @@ $("reset").onclick = () => {
   $("dorm").value = state.dorm;
   $("count").value = 3;
   $("objective").value = "coverage";
+  clearSimulation();
   restoreWeights(true);
   toast("已恢复默认分析设置");
 };
@@ -375,14 +394,27 @@ $("methodDialog").addEventListener("click", (e) => {
       e.target.close();
   }
 });
-$("minus").onclick = () => ($("count").value = Math.max(1, (Number($("count").value) || 1) - 1));
-$("plus").onclick = () => ($("count").value = Math.min(3, (Number($("count").value) || 1) + 1));
+function updateCount(delta) {
+  $("count").value = Math.min(3, Math.max(1, (Number($("count").value) || 1) + delta));
+  invalidateCount();
+}
+function invalidateCount() {
+  if (state.simulation && state.simulation.count !== Number($("count").value)) changed();
+}
+$("minus").onclick = () => updateCount(-1);
+$("plus").onclick = () => updateCount(1);
+$("count").addEventListener("input", invalidateCount);
+$("objective").onchange = () => {
+  state.plan = $("objective").value;
+  update();
+};
 $("count").addEventListener("change", () => {
   const n = Number($("count").value);
   if (!Number.isInteger(n) || n < 1 || n > 3) {
     $("count").value = Math.max(1, Math.min(3, Math.round(n) || 1));
     toast("演示版支持新增1至3个设施");
   }
+  invalidateCount();
 });
 $("startSim").onclick = () => {
   setView("simulation");
@@ -404,7 +436,7 @@ $("simulate").onclick = async () => {
   $("simulate").innerHTML = '<span class="loading-dot"></span>正在比较候选方案…';
   await new Promise((r) => setTimeout(r, 80));
   try {
-    if (state.view !== "simulation") return;
+    if (state.view !== "simulation" || count !== Number($("count").value)) return;
     state.simulation = M.optimize(state.type, state.mode, activeWeights(), count);
     state.plan = $("objective").value;
 
@@ -456,7 +488,7 @@ function currentMetrics() {
   const requested = M.types.filter((t) => weights[t.id] > 0);
   const times = M.dorms.map((d) => Math.max(...requested.map((t) => M.nearest(d.node, t.id, state.mode))));
   const scores = M.dorms.map((d) => M.personal(d.id, state.mode, weights) / 100);
-  const covered = M.dorms.reduce((sum, d, i) => sum + (times[i] <= 15 ? d.pop : 0), 0);
+  const covered = M.dorms.reduce((sum, d, i) => sum + (times[i] <= state.minutes ? d.pop : 0), 0);
   const disconnected = times.some((t) => !Number.isFinite(t));
   const gini = M.weightedGini(M.serviceScores(state.mode, weights));
   return {
@@ -470,6 +502,21 @@ function currentMetrics() {
   };
 }
 function update() {
+  M.configure(state);
+  for (const key of ["minutes", "scope", "medical"]) $(key).value = state[key];
+  find(".medical-filter").hidden = selectedType().id !== "medical" && state.medical === "all";
+  const hint = Circle.dataHint(state.type, M.active.filter(f => f.type === state.type).length);
+  $("coverageHint").textContent = hint;
+  find(".simulation-intro p").textContent = hint + "。按 64 栋楼和 5 个校门等权评估。";
+  const plan = state.simulation?.plans[state.plan];
+  $("impact").hidden = !plan;
+  if (plan) {
+    const result = Circle.changeList(state.simulation, plan, M.dorms);
+    $("impact").innerHTML = "<summary>" + objectiveNames[state.plan] + " · 新增覆盖 " + result.improved.length +
+      " 个</summary><p>现状 " + state.simulation.base.covered + " → 方案 " + plan.metrics.covered + " ／ " + M.population +
+      " 个起点</p><p>新增覆盖 " + result.improved.length + " 个<br>" + esc(result.improved.join("、") || "无") +
+      "</p><p>仍未覆盖 " + result.missing.length + " 个<br>" + esc(result.missing.join("、") || "无") + "</p>";
+  } else $("impact").open = false;
   renderWeightDraft();
   $("walk").classList.toggle("selected", state.mode === "walk");
   $("bike").classList.toggle("selected", state.mode === "bike");
@@ -492,40 +539,41 @@ function update() {
       : "到最近同类设施的最短路网时间";
   $("coverageExplain").textContent =
     customMode() || (isPersonal() && !state.personalType)
-      ? "所需各类服务均在15分钟内才算覆盖。"
-      : "15分钟内到达至少一处该类设施即算覆盖。";
+      ? `所需各类服务均在${state.minutes}分钟内才算覆盖。`
+      : `${state.minutes}分钟内到达至少一处该类设施即算覆盖。`;
   $("uncoveredCount").textContent = M.population - metrics.covered;
   $("coveredExplain").textContent =
     customMode() || (isPersonal() && !state.personalType)
       ? "未覆盖：至少一种所需服务超时或路网不连通。"
-      : "未覆盖：到最近该类设施超过15分钟或路网不连通。";
+      : `未覆盖：到最近该类设施超过${state.minutes}分钟或路网不连通。`;
   $("avgTimeNote").textContent =
     customMode() || (isPersonal() && !state.personalType)
       ? "先取每个出发点到所需各类最近设施的最长时间，再对全部" + M.population + "点取平均。"
-      : "全部" + M.population + "个出发点到最近该类设施的路网时间平均值，包含超过15分钟的点。";
+      : "全部" + M.population + `个出发点到最近该类设施的路网时间平均值，包含超过${state.minutes}分钟的点。`;
   if (metrics.avg === null) $("avgTimeNote").textContent += "存在路网不连通，无法计算完整平均值。";
   const p = M.personal(state.dorm, state.mode, activeWeights());
   $("personalScore").innerHTML = (p === null ? "-" : Math.round(p)) + "<small>/100</small>";
   const missing = M.types
-    .filter((t) => activeWeights()[t.id] > 0 && M.nearest(M.dorms[state.dorm].node, t.id, state.mode) > 15)
+    .filter((t) => activeWeights()[t.id] > 0 && M.nearest(M.origins[state.dorm].node, t.id, state.mode) > state.minutes)
     .map((t) => t.name);
   $("personalComment").textContent =
     p === null
       ? "设置需求权重后计算"
       : missing.length
         ? "有待改善：" + missing.join("、")
-        : "所选服务均在15分钟范围内";
+        : `所选服务均在${state.minutes}分钟范围内`;
 
-  const origin = M.dorms[state.dorm],
+  const origin = M.origins[state.dorm],
     ds = M.distancesFrom(origin.node, state.mode),
     speed = M.speed(state.mode);
   $("originName").textContent = origin.name;
   $("originArea").textContent = origin.group;
-  const all = M.facilities
-    .filter((f) => ds[f.node] <= 15 * speed)
+  $("originNote").textContent = isPersonal() && origin.library ? "图书馆按东侧环路估算，入口未实测。" : "";
+  const all = M.active
+    .filter((f) => ds[f.node] <= state.minutes * speed)
     .sort((a, b) => ds[a.node] - ds[b.node] || a.id - b.id);
   const byType = new Map(M.types.map((t) => [t.id, all.filter((f) => f.type === t.id)]));
-  $("categoryLabel").textContent = isPersonal() ? "15 分钟内可达" : "设施覆盖率";
+  $("categoryLabel").textContent = isPersonal() ? state.minutes + " 分钟内可达" : state.view === "simulation" ? "现状覆盖率" : "设施覆盖率";
   $("serviceNote").textContent = isPersonal() ? `共 ${all.length} 处设施` : "";
   $("categories")
     .querySelectorAll("button")
@@ -538,7 +586,7 @@ function update() {
         b.innerHTML = `<span class="kind ${t.id}">${uiIcon(t.id, 21)}</span>${t.name}<b>${byType.get(t.id).length}</b>`;
       else {
         const ratio =
-          (M.dorms.filter((d) => M.nearest(d.node, t.id, state.mode) <= 15).length * 100) / M.dorms.length;
+          (M.dorms.filter((d) => M.nearest(d.node, t.id, state.mode) <= state.minutes).length * 100) / M.dorms.length;
         b.innerHTML = `${uiIcon(t.id, 19)}${t.name}<span class="ratio"><i style="width:${ratio}%"></i></span><b>${Number(fixed(ratio))}%</b>`;
       }
     });
@@ -549,7 +597,7 @@ function update() {
   $("areaBreakdown").innerHTML = groups
     .map((group) => {
       const origins = M.dorms.filter((d) => d.group === group);
-      const count = origins.filter((d) => metrics.times[d.id] <= 15).length;
+      const count = origins.filter((d) => metrics.times[d.id] <= state.minutes).length;
       return `<div>${esc(group.split(" · ").pop())}<span><b>${count}</b> / ${origins.length}</span></div>`;
     })
     .join("");
@@ -570,7 +618,7 @@ function update() {
         (f) =>
           `<button class="facility-item" data-place="${f.id}" title="${esc(f.name)}"><span class="kind ${f.type}">${uiIcon(f.type, 18)}</span><span><b>${esc(f.name)}</b><small>${Math.round(ds[f.node])} 米${customMode() ? " · 偏好 " + Math.round(M.normalize(weights)[M.types.findIndex((t) => t.id === f.type)] * 100) + "%" : ""}</small></span><span>${fixed(ds[f.node] / speed)} 分钟</span>${uiIcon("right", 14)}</button>`,
       )
-      .join("") || "<p>当前出发点 15 分钟内暂无此类设施。</p>";
+      .join("") || `<p>当前出发点 ${state.minutes} 分钟内暂无此类设施。</p>`;
   $("facilityHint").textContent = customMode() ? "按类别权重、路网用时排序。" : "按路网用时排序。";
   $("facilityHint").hidden = condensed;
   $("mainAction").innerHTML = isPersonal()
@@ -583,13 +631,7 @@ $("facilityList").onclick = (e) => {
   const btn = e.target.closest("[data-place]");
   if (!btn) return;
   setSheet(false);
-  const f = M.facilities[+btn.dataset.place],
-    n = M.nodes[f.node];
-  state.panX = n.x - 500;
-  state.panY = n.y - 370;
-  state.zoom = Math.max(3, state.zoom);
-  applyViewport();
-  showFacility(f);
+  showFacility(M.facilityById.get(+btn.dataset.place));
 };
 $("mainAction").onclick = () => {
   if (!isPersonal()) {
@@ -599,23 +641,27 @@ $("mainAction").onclick = () => {
   const params = new URLSearchParams({ dorm: state.dorm, mode: state.mode });
   if (customMode()) params.set("weights", M.types.map((t) => state.weights[t.id]).join(","));
   else if (state.personalType) params.set("type", state.personalType);
-  $("personalURL").value = location.href.split("#")[0] + "#personal?" + params;
-  $("shareSummary").textContent =
-    M.dorms[state.dorm].name +
-    " · " +
-    (state.mode === "bike" ? "骑行" : "步行") +
-    " 15 分钟 · " +
-    selectedType().name;
-  $("shareNotice").textContent =
-    location.protocol === "file:"
-      ? "本地链接包含本机文件路径，仅供本机预览。"
-      : "链接包含你的出发点和偏好，请仅分享给可信的人。";
+  Circle.saveOptions(params, state);
+  const origin = M.origins[state.dorm];
+  const previewOnly = Circle.isLocal() && (origin.library || state.minutes !== 15 || state.scope !== "all" || state.medical !== "all");
+  $("personalURL").value = (previewOnly ? "" : Circle.shareBase()) + "#personal?" + params;
+  $("copyPersonal").textContent = previewOnly ? "复制预览参数" : "复制线上链接";
+  $("shareSummary").textContent = origin.name + " · " + Circle.scopeText(state) + " · " + selectedType().name;
+  $("shareNotice").textContent = "链接包含你的出发点和偏好，请仅分享给可信的人。";
+  $("shareLocal").textContent = Circle.localNotice(origin.library || state.minutes !== 15 || state.scope !== "all" || state.medical !== "all");
+  $("savePersonal").onclick = () => {
+    const ds = M.distancesFrom(origin.node, state.mode), weights = activeWeights(), speed = M.speed(state.mode);
+    const places = M.active.filter(f => ds[f.node] <= state.minutes * speed && weights[f.type] > 0)
+      .map(f => ({ ...f, time: ds[f.node] / speed, distance: ds[f.node] }))
+      .sort((a,b) => (customMode() && weights[b.type] - weights[a.type]) || a.distance - b.distance || a.id - b.id);
+    Circle.savePersonal(origin, state, selectedType().name, places);
+  };
   $("shareDialog").showModal();
 };
 $("copyPersonal").onclick = async () => {
   try {
     await navigator.clipboard.writeText($("personalURL").value);
-    $("shareNotice").textContent = "链接已复制。";
+    $("shareNotice").textContent = $("personalURL").value.startsWith("#") ? "参数已复制。在本地预览地址的 # 处替换即可还原。" : "链接已复制。";
   } catch {
     $("personalURL").focus();
     $("personalURL").select();
@@ -625,6 +671,7 @@ $("copyPersonal").onclick = async () => {
 /* 从同一个模拟结果生成现状和三种方案。切换方案时复用计算并重新标注推荐点。 */
 function renderComparison() {
   const sim = state.simulation;
+  $("compareConditions").textContent = sim ? Circle.scopeText(sim) + " · " + M.population + " 个等权起点" : "在相同参数下，比较现状与三种选址方案。";
   $("saveReport").hidden = !sim;
   if (window.renderProcessEntry) window.renderProcessEntry(sim);
   if (!sim) {
@@ -651,7 +698,8 @@ function renderComparison() {
           fixed(p.metrics.coverage) +
           "%</td><td>" +
           fmt(p.metrics.covered) +
-          " 个</td><td>" +
+          " 个" + (key === "baseline" ? "" : '<small class="gain">新增覆盖 ' + p.newCovered + " 个</small>") +
+          "</td><td>" +
           fixed(p.metrics.avg) +
           " 分钟</td><td>" +
           fixed(p.metrics.maxTime) +
@@ -680,10 +728,12 @@ function renderComparison() {
     if (b.dataset.plan === "baseline") return;
     b.onclick = () => {
       state.plan = b.dataset.plan;
+      $("count").value = sim.count;
+      $("objective").value = state.plan;
       renderComparison();
 
       setView("simulation");
-      toast("地图已显示" + objectiveNames[state.plan] + "方案的推荐位置");
+
     };
   });
 }
@@ -771,19 +821,27 @@ function reachArea(distances, limit) {
 }
 let areaCache = {},
   pins = [];
+let visibleBuildings = []
+const libraryStart = M.origins.find(d => d.library)
+const trip = RouteTools.create({
+  map: $("map"), info: $("routeInfo"), state, applyViewport,
+  selectOrigin: () => selectDorm(libraryStart.id)
+})
 function drawMap() {
+  trip.clear()
+  $("mapPopup").hidden = true
   const personal = isPersonal(),
     mode = state.mode;
   const plan = state.view === "simulation" ? state.simulation?.plans[state.plan] : null;
   const metrics = plan?.metrics || currentMetrics();
-  const origin = M.dorms[state.dorm],
+  const origin = M.origins[state.dorm],
     ds = M.distancesFrom(origin.node, mode),
-    limit = 15 * M.speed(mode);
+    limit = state.minutes * M.speed(mode);
   const filter = activeWeights();
   $("mapPlanBanner").hidden = !plan;
   if (plan)
     $("mapPlanBanner").innerHTML =
-      `<strong>${objectiveNames[state.plan]}</strong>　${plan.noNeed ? esc(plan.message) : "新增 " + plan.points.length + " 个 · 覆盖率 " + fixed(metrics.coverage) + "%"}`;
+      `<strong>${objectiveNames[state.plan]}</strong>　${plan.noNeed ? esc(plan.message) : "新增 " + plan.points.length + " 个 · 覆盖率 " + fixed(metrics.coverage) + "% · 新增覆盖 " + plan.newCovered + " 个"}`;
   $("layers").textContent = personal ? "可达范围" : "覆盖情况";
   $("layers").setAttribute("aria-pressed", state.layer);
   $("facilitiesMode").setAttribute("aria-pressed", !state.layer);
@@ -791,12 +849,13 @@ function drawMap() {
   legend.innerHTML = !state.layer
     ? '<i class="key-facility"></i>现有设施'
     : personal
-      ? `<i class="key-range"></i>${mode === "walk" ? "步行" : "骑行"} 15 分钟可达范围示意`
-      : '<i class="yes"></i>15 分钟内可达<i class="no"></i>超时或不连通';
+      ? `<i class="key-range"></i>${mode === "walk" ? "步行" : "骑行"} ${state.minutes} 分钟可达范围示意`
+      : (plan ? '<i class="yes"></i>原已覆盖<i class="improved"></i>新增覆盖<i class="no"></i>未覆盖'
+          : '<i class="yes"></i>' + state.minutes + ' 分钟内可达<i class="no"></i>超时或不连通');
   if (plan?.points.length) legend.innerHTML += '<i class="proposed"></i>推荐点';
   let s = "";
   if (personal && state.layer) {
-    const key = origin.id + mode;
+    const key = origin.id + mode + "-" + state.minutes;
     if (areaCache.key !== key) areaCache = { key, markup: reachArea(ds, limit) };
     s = areaCache.markup;
   }
@@ -805,7 +864,7 @@ function drawMap() {
     s += `<g class="map-marker ${cls}" data-${attr}="${id}" transform="translate(${x} ${y})" tabindex="0" role="button" aria-label="${esc(label)}"><title>${esc(label)}</title><g class="fixed-size">${content}</g></g>`;
   };
   const named = new Set();
-  const facilities = M.facilities
+  const facilities = M.active
     .filter(
       (f) =>
         filter[f.type] &&
@@ -814,9 +873,10 @@ function drawMap() {
     )
     .sort((a, b) => ds[a.node] - ds[b.node]);
   for (const f of facilities) {
+      if (personal && origin.library && f.library) continue;
     const nearest = !named.has(f.type);
     named.add(f.type);
-    const label = personal ? nearest && ds[f.node] <= limit : facilities.length === 1;
+    const label = personal ? nearest && ds[f.node] <= limit : facilities.length <= 2;
     const short = f.name.split(/[（(]/)[0];
     const name = short.length > 10 ? short.slice(0, 9) + "…" : short;
     pin(
@@ -832,15 +892,17 @@ function drawMap() {
   }
   if (!personal && state.layer)
     for (const d of M.dorms) {
-      const ok = metrics.times[d.id] <= 15;
-      const label = d.number || "门" + (d.id + 1);
+      const ok = metrics.times[d.id] <= state.minutes;
+      const previous = plan?.metrics && state.simulation.base.times[d.id];
+        const gain = plan && ok && (!Number.isFinite(previous) || previous > state.minutes);
+        const label = d.number || "门" + (d.id + 1);
       pin(
         d.node,
         "dorm",
         d.id,
-        d.name + " · " + (ok ? "可达" : "未覆盖"),
+        d.name + " · " + (gain ? "新增覆盖" : ok ? "可达" : "未覆盖"),
         `<circle r="${d.number ? 8 : 11}"/><text text-anchor="middle" y="3.6">${label}</text>`,
-        "origin " + (ok ? "yes" : "no"),
+        "origin " + (gain ? "improved" : ok ? "yes" : "no"),
       );
     }
   if (personal) {
@@ -859,7 +921,7 @@ function drawMap() {
       "dorm",
       origin.id,
       origin.name,
-      `<circle r="21" opacity=".18"/><circle r="10"/><rect x="-40" y="25" width="80" height="30" rx="8"/><text y="45" text-anchor="middle">${esc(origin.name)}</text>`,
+      `<circle r="21" opacity=".18"/><circle r="10"/><rect x="-${origin.library ? 60 : 40}" y="25" width="${origin.library ? 120 : 80}" height="30" rx="8"/><text y="45" text-anchor="middle">${esc(origin.name)}</text>`,
       "active-origin",
     );
   }
@@ -894,12 +956,49 @@ function drawMap() {
     .sort((a, b) => a.priority - b.priority);
   applyViewport();
 }
+function libraryActions() {
+  const panel = $("mapPopup")
+  const button = document.createElement("button")
+  button.className = "text-button"
+  button.textContent = "从图书馆出发"
+  button.onclick = () => selectDorm(libraryStart.id)
+  panel.append(button)
+}
 function showFacility(f) {
-  const time = M.distance(M.dorms[state.dorm].node, f.node, state.mode) / M.speed(state.mode);
-  popup(
-    esc(f.name),
-    `${M.dorms[state.dorm].name}出发 · ${state.mode === "walk" ? "步行" : "骑行"} ${fixed(time)} 分钟<br>${!Number.isFinite(time) ? "路网不连通" : time <= 15 ? "15 分钟内可达" : "超过 15 分钟"}`,
-  );
+  if (!f) return
+  const origin = M.origins[state.dorm]
+  const mode = state.mode, ds = M.distancesFrom(origin.node, mode), speed = M.speed(mode)
+  if (!ds) return
+  const time = ds[f.node] / speed
+  if (isPersonal() && Number.isFinite(time)) {
+    $("mapPopup").hidden = true
+    const route = window.MeetModel.route({ origin, ds, mode, speed }, f.node)
+    trip.show(origin, f, route, ds[f.node], speed)
+    return
+  }
+  const details = [f.inside ? "校内" : "校外"]
+  if (f.library) details.push("东侧环路参考点，入口未实测")
+  if (f.type === "medical") details.push(f.services.map(s => s === "clinic" ? "医院与诊所" : "药房").join("、"))
+  if (isPersonal()) details.push("当前路网不连通")
+  else if (Number.isFinite(time)) details.push(esc(origin.name) + "出发 · " +
+    (mode === "walk" ? "步行" : "骑行") + " " + fixed(time) + " 分钟")
+  popup(esc(f.name), details.join(" · "))
+  if (f.library) libraryActions()
+}
+function inspectBuilding(e) {
+  const map = $("map"), box = map.getBoundingClientRect()
+  const px = e.clientX - box.left, py = e.clientY - box.top
+  const label = visibleBuildings.find(t => Math.abs(px-t.px) <= t.dx && Math.abs(py-t.py) <= t.dy)
+  const matrix = map.getScreenCTM()
+  if (!matrix || matrix.a <= 0.6) return
+  const world = new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse())
+  const name = label?.text || CampusPlan.identify(world.x,world.y)
+  if (!name) {
+    $("mapPopup").hidden = true
+    return
+  }
+  if (name === "图书馆") return showFacility(M.facilities.find(f => f.library))
+  popup(esc(name), "校园总平面图参考位置 · 建筑入口未核实")
 }
 /* 用标记元素的 data 属性区分出发点、现有设施和推荐点，供鼠标与键盘共用。 */
 function markerAction(target) {
@@ -909,11 +1008,11 @@ function markerAction(target) {
     selectDorm(+g.dataset.dorm);
     return;
   }
-  if (g.dataset.facility != null) showFacility(M.facilities[+g.dataset.facility]);
+  if (g.dataset.facility != null) showFacility(M.facilityById.get(+g.dataset.facility));
   if (g.dataset.proposed !== void 0) {
     const p = M.candidates[Number(g.dataset.proposed)],
       plan = state.simulation.plans[state.plan],
-      time = M.distance(M.dorms[state.dorm].node, p.node, state.mode) / M.speed(state.mode);
+      time = M.distance(M.origins[state.dorm].node, p.node, state.mode) / M.speed(state.mode);
     popup(
       esc(p.name) + " · " + objectiveNames[state.plan],
       `模拟新增${M.types.find((t) => t.id === state.type).name}设施<br>当前起点到达时间 ${fixed(time)} 分钟<br>方案覆盖率 ${fixed(plan.metrics.coverage)}%`,
@@ -921,7 +1020,9 @@ function markerAction(target) {
   }
 }
 $("map").addEventListener("click", (e) => {
-  if (!drag?.moved) markerAction(e.target);
+  if (drag?.moved) return
+    if (e.target.closest(".map-marker")) markerAction(e.target)
+    else inspectBuilding(e)
 });
 $("map").addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") {
@@ -947,7 +1048,7 @@ function applyViewport() {
   const reserved = [];
   const bounds = map.getBoundingClientRect();
   for (const el of document.querySelectorAll(
-    ".map-tools,.map-switch,.map-legend,#mapPlanBanner:not([hidden]),#leaveMap:not([hidden])",
+    ".map-tools,.map-switch,.map-legend,#routeInfo:not([hidden]),#mapPlanBanner:not([hidden]),#leaveMap:not([hidden])",
   )) {
     const b = el.getBoundingClientRect();
     reserved.push([
@@ -967,7 +1068,7 @@ function applyViewport() {
       switch (p.priority) {
         case 0:
           reserved.push([px, py, 19, 19]);
-          if (p.el.classList.contains("active-origin")) reserved.push([px, py + 39, 43, 17]);
+          if (p.el.classList.contains("active-origin")) reserved.push([px, py + 39, p.el.dataset.dorm === String(libraryStart.id) ? 64 : 43, 17]);
           break;
         case 1:
           if (p.offset) {
@@ -1034,10 +1135,10 @@ function applyViewport() {
     const display = show ? "" : "none";
     if (p.el.style.display !== display) p.el.style.display = display;
   }
-  AtlasMap.names(ctx, w, h, k, x, y, reserved);
+  visibleBuildings = AtlasMap.names(ctx, w, h, k, x, y, reserved);
 }
 $("zoomIn").onclick = () => {
-  state.zoom = Math.min(10, state.zoom + 0.6);
+  state.zoom = Math.min(16, state.zoom + 0.6);
   applyViewport();
 };
 $("zoomOut").onclick = () => {
@@ -1051,6 +1152,16 @@ $("zoomOut").onclick = () => {
 $("locate").onclick = () => focusDefault();
 /* 从地名或标记按下时仍允许拖图，超过 4 个屏幕像素后不再触发选点。 */
 let drag = null;
+RouteTools.pinch($("map"), () => { drag = null }, (from,to,factor) => {
+  const w = $("map").clientWidth, h = $("map").clientHeight
+  const old = state.zoom * h / 740
+  state.zoom = Math.min(16,Math.max(0.5,state.zoom * factor))
+  const next = state.zoom * h / 740
+  state.panX += (from.x - w/2) / old - (to.x - w/2) / next
+  state.panY += (from.y - h/2) / old - (to.y - h/2) / next
+  applyViewport()
+})
+
 $("map").addEventListener("pointerdown", (e) => {
   if (!e.isPrimary || e.button !== 0) return;
   e.preventDefault();
@@ -1104,11 +1215,14 @@ $("export").onclick = () => {
     ["设施类别", type.name],
     ["出行方式", state.mode === "walk" ? "步行" : "骑行"],
     ["速度(米/分钟)", M.speed(state.mode)],
-    ["阈值(分钟)", 15],
+    ["阈值(分钟)", state.minutes],
+    ["设施范围", Circle.ranges[state.scope], "仅筛选设施，路线仍可经过校外道路"],
+    ["医疗类型", Circle.careTypes[state.medical]],
+    ["范围内匹配设施数", M.facilities.filter(f => Circle.include(f, state) && activeWeights()[f.type] > 0).length],
     ["周边道路通行情景", "默认启用：旗山大道中心线近似通行，未核实人行道和过街"],
-    ["分析起点", M.dorms[state.dorm].name],
+    ["分析起点", isPersonal() ? M.origins[state.dorm].name : "全部等权起点"],
     ["等权出发点总数", M.population],
-    ["起点服务指数", fixed(M.personal(state.dorm, state.mode, activeWeights()))],
+    ["起点服务指数", isPersonal() ? fixed(M.personal(state.dorm, state.mode, activeWeights())) : "—"],
     [],
     ["类别", "归一化权重"],
   ];
@@ -1123,6 +1237,8 @@ $("export").onclick = () => {
       "平均到达时间(分钟)",
       "最远到达时间(分钟)",
       "出发点服务均衡度(0-100)",
+      "新增覆盖(个)",
+      "仍未覆盖(个)",
       "新增候选点",
     ],
   );
@@ -1134,6 +1250,8 @@ $("export").onclick = () => {
       fixed(m.avg),
       fixed(m.maxTime ?? Math.max(...m.times)),
       fixed(m.fairness),
+      m.covered - base.covered,
+      M.population - m.covered,
       note || points.map((p) => p.name + " " + p.area).join("；"),
     ]);
   add("现状", base);
@@ -1142,25 +1260,30 @@ $("export").onclick = () => {
     for (const [key, p] of Object.entries(state.simulation.plans))
       add(objectiveNames[key], p.metrics, p.points, p.message || "");
   }
-  rows.push([], ["出发点", "等权权重", "现状服务到达时间(分钟)", "现状15分钟内可达", "五类综合服务得分"]);
+  const plans = Object.entries((!isPersonal() && state.simulation?.plans) || {});
+  rows.push([], ["出发点", "等权权重", "现状服务到达时间(分钟)", "现状" + state.minutes + "分钟内可达", "所选服务得分",
+    ...plans.flatMap(([key]) => [objectiveNames[key] + "用时(分钟)", objectiveNames[key] + "覆盖变化"])]);
+  const reached = t => Number.isFinite(t) && t <= state.minutes;
   M.dorms.forEach((d, i) =>
     rows.push([
       d.name,
       d.pop,
       fixed(base.times[i]),
-      base.times[i] <= 15 ? "是" : "否",
+      base.times[i] <= state.minutes ? "是" : "否",
       fixed(base.scores[i] * 100),
+      ...plans.flatMap(([, p]) => [fixed(p.metrics.times[i]), !reached(p.metrics.times[i]) ? "仍未覆盖" :
+        reached(base.times[i]) ? "原已覆盖" : "新增覆盖"]),
     ]),
   );
   rows.push(
     [],
     [
       "方法",
-      "路网最短路径；出发点等权覆盖率与平均时间；个人指数为需求加权的二元可达性；均衡度使用1/(1+时间/15)的需求加权服务得分及等权基尼系数。",
+      "路网最短路径；出发点等权覆盖率与平均时间；个人指数为需求加权的二元可达性；均衡度使用1/(1+时间/所选分钟数)的需求加权服务得分及等权基尼系数。",
     ],
     [
       "数据限制",
-      "文化类POI仅1条，路网存在断开；未提供宿舍人口。64栋楼为用户截图地标配准参考定位，非实测入口；5个校门保留源记录编号。POI接入道路使用不超过150米的直线近似，未核实围墙、门禁与营业状态。",
+      "文化类仅含图书馆和大梦书屋。图书馆按东侧环路参考点估算，未核实入口。已排除宠物医疗。路网存在断开，未提供宿舍人口。64栋楼为用户截图地标配准参考定位，非实测入口；5个校门保留源记录编号。POI接入道路使用不超过150米的直线近似，未核实围墙、门禁与营业状态。",
     ],
     [
       "公平优先目标",
@@ -1197,11 +1320,13 @@ function openSection() {
   const [view, query] = location.hash.slice(1).split("?");
   if (view === "personal" && query) {
     const p = new URLSearchParams(query);
-    if (!p.get("dorm") || !M.dorms[+p.get("dorm")] || !["walk", "bike"].includes(p.get("mode"))) {
+    if (!p.get("dorm") || !M.origins[+p.get("dorm")] || !["walk", "bike"].includes(p.get("mode"))) {
       toast("个人链接无效");
       return setView("personal");
     }
-    if (state.mode !== p.get("mode")) clearSimulation();
+    const options = Circle.parseOptions(p);
+    if (state.mode !== p.get("mode") || Object.keys(options).some(key => state[key] !== options[key])) clearSimulation();
+    Object.assign(state, options);
     state.dorm = +p.get("dorm");
     state.mode = p.get("mode");
     state.personalType = M.types.find((t) => t.id === p.get("type"))?.id || null;
@@ -1248,7 +1373,7 @@ $("map").addEventListener(
     const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? map.clientHeight : 1);
     const nextZoom = Math.max(
       0.5,
-      Math.min(10, oldZoom * Math.exp(-Math.max(-200, Math.min(200, delta)) * 2e-3)),
+      Math.min(16, oldZoom * Math.exp(-Math.max(-200, Math.min(200, delta)) * 2e-3)),
     );
     const ratio = oldZoom / nextZoom;
     state.panX = anchor.x + (500 + state.panX - anchor.x) * ratio - 500;

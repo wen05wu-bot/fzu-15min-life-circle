@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 global.window=global;vm.runInThisContext(fs.readFileSync('dist/fzu-data.js','utf8'));
 const M=require('./dist/model.js');
-assert.equal(M.dorms.length,69);assert.equal(M.population,69);assert.equal(M.facilities.length,1677);
+assert.equal(M.dorms.length,69);assert.equal(M.population,69);assert.equal(M.facilities.length,1674);
 assert.equal(M.data.meta.populationAvailable,false);
 for(const e of M.edges){assert(e.meters>=0);assert(M.nodes[e.a]&&M.nodes[e.b]);}
 const w=Object.fromEntries(M.types.map(t=>[t.id,t.weight]));
