@@ -643,12 +643,10 @@ $("mainAction").onclick = () => {
   else if (state.personalType) params.set("type", state.personalType);
   Circle.saveOptions(params, state);
   const origin = M.origins[state.dorm];
-  const previewOnly = Circle.isLocal() && (origin.library || state.minutes !== 15 || state.scope !== "all" || state.medical !== "all");
-  $("personalURL").value = (previewOnly ? "" : Circle.shareBase()) + "#personal?" + params;
-  $("copyPersonal").textContent = previewOnly ? "复制预览参数" : "复制线上链接";
+  $("personalURL").value = Circle.shareBase() + "#personal?" + params;
   $("shareSummary").textContent = origin.name + " · " + Circle.scopeText(state) + " · " + selectedType().name;
   $("shareNotice").textContent = "链接包含你的出发点和偏好，请仅分享给可信的人。";
-  $("shareLocal").textContent = Circle.localNotice(origin.library || state.minutes !== 15 || state.scope !== "all" || state.medical !== "all");
+  $("shareLocal").textContent = Circle.localNotice();
   $("savePersonal").onclick = () => {
     const ds = M.distancesFrom(origin.node, state.mode), weights = activeWeights(), speed = M.speed(state.mode);
     const places = M.active.filter(f => ds[f.node] <= state.minutes * speed && weights[f.type] > 0)
@@ -661,7 +659,7 @@ $("mainAction").onclick = () => {
 $("copyPersonal").onclick = async () => {
   try {
     await navigator.clipboard.writeText($("personalURL").value);
-    $("shareNotice").textContent = $("personalURL").value.startsWith("#") ? "参数已复制。在本地预览地址的 # 处替换即可还原。" : "链接已复制。";
+    $("shareNotice").textContent = "链接已复制。";
   } catch {
     $("personalURL").focus();
     $("personalURL").select();

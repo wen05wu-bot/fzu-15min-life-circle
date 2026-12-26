@@ -81,17 +81,14 @@ window.MeetShare = (() => {
     $("msClose").onclick = () => dialog.close();
     const cv = $("msCard"),
       ctx = cv.getContext("2d");
-    const previewOnly = Circle.isLocal() && (c.type === "library" || row.f.library || r.team.some(p => p.origin.library));
     function render() {
       const full = $("msFull").checked;
       $("msCopy").textContent = "复制安排";
       $("msCopyLink").textContent = "复制方案链接";
-      const withQR = full && !previewOnly;
-      $("msURL").hidden = !withQR;
+      $("msURL").hidden = !full;
       $("msLink").value = "";
       $("msNote").textContent = !full ? "默认仅分享地点、时间与匿名出发安排。" :
-        previewOnly ? "线上版尚未收录图书馆。请保存完整路线图片或复制安排，本次不生成二维码。" :
-        "卡片和二维码含起点、时间限制，仅分享给同行者。" + Circle.localNotice(false);
+        "卡片和二维码含起点、时间限制，仅分享给同行者。" + Circle.localNotice();
       const lines = r.team.map(
         (p, i) =>
           String.fromCharCode(65 + i) +
@@ -110,7 +107,7 @@ window.MeetShare = (() => {
         ...(row.f.library ? ["图书馆按东侧环路参考点估算，请确认入口。"] : []),
         "已预留 " + c.buffer + " 分钟 · 时间为路网估算",
       ].join("\n");
-      cv.height = 430 + lines.length * 58 + (full ? 455 : 0) + (withQR ? 275 : 0);
+      cv.height = 430 + lines.length * 58 + (full ? 730 : 0);
       ctx.fillStyle = "#edf6f8";
       ctx.fillRect(0, 0, 780, cv.height);
       function text(t, x, y, size, color = "#173f49", max = 696) {
@@ -131,8 +128,7 @@ window.MeetShare = (() => {
       lines.forEach((l, i) => text(l, 42, y + 32 + i * 58, 31, map.colors[i]));
       y += lines.length * 58;
       text("预留 " + c.buffer + " 分钟 · 路网估算，请确认营业与通行情况", 42, y + 70, 23);
-      if (full && !withQR) text("图书馆按东侧环路参考点估算　·　地图 © OpenStreetMap 贡献者", 42, y + 100, 20);
-      if (withQR) {
+      if (full) {
         const url = Circle.shareBase() + new URL(link(c, row)).hash;
         $("msLink").value = url;
         const qr = qrcode(0, "M");
@@ -148,6 +144,8 @@ window.MeetShare = (() => {
             if (qr.isDark(i, j)) ctx.fillRect(42 + (j + 4) * s, y + 88 + (i + 4) * s, s, s);
         text("扫码查看完整会合方案", 331, y + 184, 28);
         text("地图 © OpenStreetMap contributors", 331, y + 232, 20);
+        if (row.f.library || r.team.some(p => p.origin.library))
+          text("图书馆按东侧环路参考点估算，请确认入口。", 331, y + 276, 20, "#173f49", 407);
       }
     }
     async function copy(el, button) {
