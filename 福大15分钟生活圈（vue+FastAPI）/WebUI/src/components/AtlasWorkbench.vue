@@ -74,8 +74,6 @@ const details = ref(null)
 const share = ref(null)
 const shareInput = ref(null)
 const shareUrl = ref('')
-const previewOnly = computed(() => Circle.isLocal() &&
-  (origin.value.library || minutes.value !== 15 || scope.value !== 'all' || medical.value !== 'all'))
 const shareNotice = ref('')
 let pointerStart
 
@@ -201,14 +199,14 @@ function shareLife() {
     params.set('weights', props.campus.types.map((t) => props.state.weights[t.id]).join(','))
   else if (props.activeType) params.set('type', props.activeType)
   Circle.saveOptions(params, props.state)
-  shareUrl.value = (previewOnly.value ? '' : Circle.shareBase()) + '#personal?' + params
+  shareUrl.value = Circle.shareBase() + '#personal?' + params
   shareNotice.value = '链接包含你的出发点和偏好，请仅分享给可信的人。'
   share.value.showModal()
 }
 async function copyShare() {
   try {
     await navigator.clipboard.writeText(shareUrl.value)
-    shareNotice.value = previewOnly.value ? '参数已复制。在本地预览地址的 # 处替换即可还原。' : '链接已复制。'
+    shareNotice.value = '链接已复制。'
   } catch {
     shareInput.value.select()
     shareNotice.value = '已选中链接，请复制。'
@@ -575,8 +573,8 @@ async function copyShare() {
     <p>{{ origin.name }} · {{ Circle.scopeText(state) }} · {{ title }}</p>
     <input id="personalURL" ref="shareInput" :value="shareUrl" readonly aria-label="生活圈链接" />
     <p role="status">{{ shareNotice }}</p>
-    <p v-if="Circle.isLocal()" class="share-note">{{ Circle.localNotice(origin.library || minutes !== 15 || scope !== 'all' || medical !== 'all') }}</p>
+    <p v-if="Circle.isLocal()" class="share-note">{{ Circle.localNotice() }}</p>
     <button class="button secondary" @click="Circle.savePersonal(origin,state,title,places)">保存离线结果</button>
-    <button class="primary" @click="copyShare">{{ previewOnly ? '复制预览参数' : '复制线上链接' }}</button>
+    <button class="primary" @click="copyShare">复制链接</button>
   </dialog>
 </template>

@@ -72,9 +72,7 @@ function savePersonal(origin, state, title, places) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
-function localNotice(advanced) {
-  if (!isLocal()) return ''
-  return advanced ? '当前线上版还不支持这些设置。请保存离线结果，或复制参数在新版中还原。' :
-    '链接将打开线上版，预览期间数据可能有差异。'
+function localNotice() {
+  return isLocal() ? '分享链接会打开福大生活圈公开网页。' : ''
 }
 export { periods, ranges, careTypes, isLocal, shareBase, matches, params, parseOptions, saveOptions, scopeText, include, changeList, dataHint, localNotice, savePersonal }
