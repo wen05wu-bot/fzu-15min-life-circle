@@ -25,7 +25,6 @@ const views = {
   simulation: '智能选址',
   comparison: '方案对比',
 }
-const logoUrl = '/favicon.svg'
 const state = reactive({
   view: 'overview',
   dorm: 20,
@@ -313,7 +312,13 @@ onBeforeUnmount(() => {
       aria-label="福州大学生活圈首页"
       @click.prevent="go('overview')"
     >
-      <img :src="logoUrl" width="40" height="40" alt="" />福大生活圈
+      <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <path d="M35.5 18a16 16 0 1 1-6.2-10.7" stroke="#284e81" stroke-width="3.8" stroke-linecap="round" />
+        <path d="M20 8v4M8 20h4M20 28v4" stroke="#284e81" stroke-width="2.2" />
+        <path d="m14 25 4-9 18-12-13 18Z" fill="#284e81" />
+        <circle cx="34" cy="27" r="2.65" fill="#d7874e" />
+      </svg>
+      福大生活圈
     </a>
     <span class="brand-sub">旗山校区</span>
     <nav id="navigation" class="site-nav" :class="{ open: nav }" aria-label="主导航">
